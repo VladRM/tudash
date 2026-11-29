@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<title>Mock-up nivel Geometry Dash</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 8px; font-size: 14px; }
+  #controls label { margin-right: 14px; white-space: nowrap; }
+  #controls { margin: 6px 0; line-height: 1.9; }
+  #wrap { position: relative; overflow-x: auto; overflow-y: hidden; border: 1px solid #888; }
+  #cv { display: block; position: sticky; left: 0; top: 0; }
+  #spacer { height: 1px; margin-top: -1px; }
+  #tip { position: fixed; display: none; background: #ffffe0; border: 1px solid #333; padding: 4px 6px; font-size: 12px; max-width: 360px; pointer-events: none; z-index: 10; white-space: pre-wrap; }
+  .notice { background: #fff3cd; border: 1px solid #c90; padding: 4px 8px; margin: 4px 0; }
+  #mods li { cursor: pointer; margin-bottom: 3px; }
+  #mods li.static { cursor: default; }
+  #mods li:hover { background: #eee; }
+  #verify { border: 1px solid #888; padding: 6px 10px; margin: 8px 0; }
+  .legend span { display: inline-block; margin-right: 14px; }
+  .sw { display: inline-block; width: 12px; height: 12px; vertical-align: middle; margin-right: 3px; border: 1px solid #333; }
+  .bad { color: #c00; font-weight: bold; }
+</style>
+</head>
+<body>
+<h2>Mock-up nivel — transcris din desenele copilului</h2>
+<div id="notices"></div>
+<div id="controls">
+  <label><input type="checkbox" id="l_img" checked> Desenul original</label>
+  <label>opacitate <input type="range" id="op" min="0" max="100" value="45" style="width:90px"></label>
+  <label><input type="checkbox" id="l_tr" checked> Transcriere</label>
+  <label><input type="checkbox" id="l_lv" checked> Nivel jucabil</label>
+  <label><input type="checkbox" id="l_sol" checked> Traseul soluției</label>
+  <label><input type="checkbox" id="l_grid" checked> Grilă</label>
+  <label>Zoom <input type="range" id="zoom" min="12" max="40" value="24" style="width:120px"> <span id="zv">24</span> px/bloc</label>
+</div>
+<div id="wrap"><canvas id="cv"></canvas><div id="spacer"></div></div>
+<div id="tip"></div>
+
+<h3>Legendă</h3>
+<div class="legend">
+  <span><i class="sw" style="background:#999"></i>bloc</span>
+  <span><i class="sw" style="background:#333"></i>țep</span>
+  <span><i class="sw" style="background:#fc0;border-radius:6px"></i>orb</span>
+  <span><i class="sw" style="background:#fc0"></i>pad</span>
+  <span><i class="sw" style="background:rgba(130,40,200,.4)"></i>portal</span>
+  <span><i class="sw" style="background:#fff;border:2px solid orange"></i>modificat (insignă = nr. din listă)</span>
+  <span><i class="sw" style="background:#fff;border:2px dashed orange"></i>geometrie originală (desen)</span>
+  <span><i class="sw" style="background:#fff;border:2px dashed red"></i>obiect scos</span>
+  <span><i class="sw" style="background:#fff;border:1px solid #06c"></i>transcriere</span>
+  <span><i class="sw" style="background:#2a2"></i>traseu cub</span>
+  <span><i class="sw" style="background:#08c"></i>traseu navă</span>
+  <span class="bad">marcaj roșu = fereastră &lt; 100 ms</span>
+</div>
+
+<h3>Modificări față de desen</h3>
+<ol id="mods"></ol>
+
+<h3>Verificare</h3>
+<div id="verify"></div>
+
+<script>
+// Încărcare scripturi: ?stub=<cale> încarcă acel script în loc de level.js + solution.js (doar pentru teste)
+(function () {
+  var q = new URLSearchParams(location.search), stub = q.get('stub');
+  var list = ['level/transcription.js'];
+  if (stub) list.push(stub); else list.push('level/level.js', 'level/solution.js');
+  window.__loadErr = [];
+  list.forEach(function (s) {
+    document.write('<script src="' + s + '" onerror="__loadErr.push(\'' + s + '\')"><\/script>');
+  });
+})();
+</script>
+<script>
+(function () {
+  var T = window.TRANSCRIPTION, L = window.LEVEL, S = window.SOLUTION;
+  var $ = function (id) { return document.getElementById(id); };
+  var notices = $('notices');
+  function notice(t) { var d = document.createElement('div'); d.className = 'notice'; d.textContent = t; notices.appendChild(d); }
+  if (!T) { notice('Lipsește level/transcription.js — pagina nu poate desena transcrierea.'); T = { images: [], objects: [], toBlocks: function () { return { x: 0, y: 0 }; }, image: function () { return null; } }; }
+  if (!L) notice('Nivelul jucabil (level/level.js) nu a fost încă generat.');
+  if (!S) notice('Soluția (level/solution.js) nu a fost încă generată.');
+
+  var X0 = -2, X1 = (L ? L.finishX : 150) + 5, Y0 = -0.5, Y1 = 11.5;
+  var PAD_B = 20; // loc pentru etichete x jos
+  var cv = $('cv'), ctx = cv.getContext('2d'), wrap = $('wrap'), spacer = $('spacer');
+  var z = 24;
+  var imgs = {};
+  (T.images || []).forEach(function (im) {
+    var i = new Image(); i.onload = function () { imgs[im.id] = i; draw(); }; i.src = im.src;
+  });
+
+  var trById = {}; T.objects.forEach(function (o) { trById[o.id] = o; });
+
+  // ---------- geometrie transcriere (în blocuri) ----------
+  function tb(o, px, py) { return T.toBlocks(o.img, px, py); }
+  function tBox(o) { // dreptunghi englobant {x,y,w,h}, y = jos
+    var a, b;
+    switch (o.kind) {
+      case 'block': case 'portal':
+        a = tb(o, o.x1, o.y2); b = tb(o, o.x2, o.y1); return { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
+      case 'slab': a = tb(o, o.x1, o.y); b = tb(o, o.x2, o.y); return { x: a.x, y: a.y - 0.1, w: b.x - a.x, h: 0.2 };
+      case 'spikes': a = tb(o, o.x1, o.basePy); b = tb(o, o.x2, o.tipPy);
+        var y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y); return { x: a.x, y: y0, w: b.x - a.x, h: y1 - y0 };
+      case 'orb': a = tb(o, o.cx, o.cy); return { x: a.x - 0.5, y: a.y - 0.5, w: 1, h: 1 };
+      case 'pad': a = tb(o, o.x1, T.image(o.img).floorPy); b = tb(o, o.x2, 0); return { x: a.x, y: a.y, w: b.x - a.x, h: 0.25 };
+      case 'line':
+        var xs = [], ys = []; o.points.forEach(function (p) { var q = tb(o, p[0], p[1]); xs.push(q.x); ys.push(q.y); });
+        var mnx = Math.min.apply(0, xs), mny = Math.min.apply(0, ys);
+        return { x: mnx, y: mny, w: Math.max.apply(0, xs) - mnx, h: Math.max.apply(0, ys) - mny };
+    }
+    return { x: 0, y: 0, w: 0, h: 0 };
+  }
+
+  // ---------- conversie lume -> ecran ----------
+  var sx = 0; // scrollLeft
+  function X(x) { return (x - X0) * z - sx; }
+  function Y(y) { return (Y1 - y) * z; }
+
+  function path(pts) { ctx.beginPath(); pts.forEach(function (p, i) { i ? ctx.lineTo(X(p[0]), Y(p[1])) : ctx.moveTo(X(p[0]), Y(p[1])); }); }
+  function rectPath(x, y, w, h) { ctx.beginPath(); ctx.rect(X(x), Y(y + h), w * z, h * z); }
+  function circ(x, y, r) { ctx.beginPath(); ctx.arc(X(x), Y(y), r * z, 0, 7); }
+  function dash(on) { ctx.setLineDash(on ? [5, 4] : []); }
+
+  function spikeTri(o) {
+    var h = o.small ? 0.5 : 1;
+    if (o.dir === 'down') {
+      var top = o.y + h; return [[o.x, top], [o.x + 1, top], [o.x + 0.5, o.y]];
+    }
+    return [[o.x, o.y], [o.x + 1, o.y], [o.x + 0.5, o.y + h]];
+  }
+  function lvBox(o) {
+    switch (o.type) {
+      case 'block': case 'portal': return { x: o.x, y: o.y, w: o.w, h: o.h };
+      case 'spike': return { x: o.x, y: o.y, w: 1, h: o.small ? 0.5 : 1 };
+      case 'orb': return { x: o.x - 0.5, y: o.y - 0.5, w: 1, h: 1 };
+      case 'pad': return { x: o.x, y: o.y, w: o.w || 1, h: 0.25 };
+      case 'deco':
+        var xs = o.points.map(function (p) { return p[0]; }), ys = o.points.map(function (p) { return p[1]; });
+        var a = Math.min.apply(0, xs), b = Math.min.apply(0, ys);
+        return { x: a, y: b, w: Math.max.apply(0, xs) - a, h: Math.max.apply(0, ys) - b };
+    }
+    return { x: o.x || 0, y: o.y || 0, w: 1, h: 1 };
+  }
+
+  // desenează obiect de nivel; style: 'normal' | 'orig' (doar contur punctat portocaliu)
+  function drawLv(o, style) {
+    var orig = style === 'orig';
+    if (orig) { ctx.strokeStyle = 'orange'; ctx.lineWidth = 1.5; dash(true); }
+    switch (o.type) {
+      case 'block':
+        rectPath(o.x, o.y, o.w, o.h);
+        if (orig) ctx.stroke(); else { ctx.fillStyle = '#999'; ctx.fill(); ctx.strokeStyle = '#555'; ctx.lineWidth = 1; ctx.stroke(); }
+        break;
+      case 'spike':
+        path(spikeTri(o)); ctx.closePath();
+        if (orig) ctx.stroke(); else { ctx.fillStyle = '#222'; ctx.fill(); }
+        break;
+      case 'orb':
+        circ(o.x, o.y, 0.5);
+        if (orig) ctx.stroke(); else { ctx.fillStyle = '#fc0'; ctx.fill(); ctx.strokeStyle = '#a80'; ctx.lineWidth = 1; ctx.stroke(); }
+        break;
+      case 'pad':
+        rectPath(o.x, o.y, o.w || 1, 0.25);
+        if (orig) ctx.stroke(); else { ctx.fillStyle = '#fc0'; ctx.fill(); ctx.strokeStyle = '#a80'; ctx.lineWidth = 1; ctx.stroke(); }
+        break;
+      case 'portal':
+        rectPath(o.x, o.y, o.w, o.h);
+        if (orig) ctx.stroke(); else {
+          ctx.fillStyle = 'rgba(130,40,200,.3)'; ctx.fill(); ctx.strokeStyle = 'rgb(110,20,180)'; ctx.lineWidth = 1; ctx.stroke();
+          ctx.fillStyle = '#508'; ctx.font = '11px system-ui'; ctx.fillText(o.mode, X(o.x) + 2, Y(o.y + o.h) + 12);
+        }
+        break;
+      case 'deco':
+        path(o.points); ctx.strokeStyle = orig ? 'orange' : '#999'; ctx.lineWidth = 1; ctx.stroke();
+        break;
+    }
+    dash(false);
+  }
+
+  function drawTr(o) {
+    ctx.strokeStyle = '#06c'; ctx.lineWidth = 1; dash(false);
+    var b = tBox(o), i;
+    switch (o.kind) {
+      case 'block': rectPath(b.x, b.y, b.w, b.h); ctx.stroke(); break;
+      case 'slab': ctx.beginPath(); ctx.moveTo(X(b.x), Y(b.y + 0.1)); ctx.lineTo(X(b.x + b.w), Y(b.y + 0.1)); ctx.stroke(); break;
+      case 'portal': ctx.strokeStyle = '#a0a'; rectPath(b.x, b.y, b.w, b.h); ctx.stroke(); break;
+      case 'pad': ctx.strokeStyle = '#c80'; rectPath(b.x, b.y, b.w, b.h); ctx.stroke(); break;
+      case 'orb': ctx.strokeStyle = '#c80'; circ(b.x + 0.5, b.y + 0.5, 0.5); ctx.stroke(); break;
+      case 'spikes':
+        var w = b.w / o.count;
+        var a = tb(o, o.x1, o.basePy), t = tb(o, o.x1, o.tipPy);
+        for (i = 0; i < o.count; i++) {
+          path([[a.x + i * w, a.y], [a.x + (i + 1) * w, a.y], [a.x + (i + 0.5) * w, t.y]]); ctx.closePath(); ctx.stroke();
+        }
+        break;
+      case 'line':
+        path(o.points.map(function (p) { var q = tb(o, p[0], p[1]); return [q.x, q.y]; })); ctx.stroke(); break;
+    }
+  }
+
+  // ---------- numerotarea modificărilor ----------
+  var modItems = []; // {n, kind:'mod'|'removed'|'note', text, x, obj}
+  var modNum = {};   // obj.id -> n
+  (function () {
+    if (!L) return;
+    var n = 0;
+    (L.objects || []).forEach(function (o) {
+      if (o.mod) { n++; modNum[o.id] = n; modItems.push({ n: n, kind: 'mod', obj: o, x: lvBox(o).x, text: '[' + o.id + (o.src ? ' ← ' + o.src : ' (adăugat)') + '] ' + o.mod }); }
+    });
+    (L.removed || []).forEach(function (r) {
+      n++; var t = trById[r.src]; var x = t ? tBox(t).x : null;
+      modItems.push({ n: n, kind: 'removed', removed: r, x: x, text: 'Scos: ' + r.src + (r.reason ? ' — ' + r.reason : '') });
+    });
+    (L.notes || []).forEach(function (s) { modItems.push({ kind: 'note', text: s }); });
+  })();
+
+  // ---------- desen ----------
+  var flash = null; // {box, until}
+  var pending = false;
+  function draw() { if (pending) return; pending = true; requestAnimationFrame(render); }
+
+  function render() {
+    pending = false;
+    sx = wrap.scrollLeft;
+    var W = cv.width, H = cv.height;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+    var vx0 = X0 + sx / z, vx1 = vx0 + W / z;
+    var i, o, k;
+
+    // zona podea / interior
+    ctx.fillStyle = '#f4f4f4'; ctx.fillRect(0, Y(0), W, H - Y(0));
+
+    // imagini
+    if ($('l_img').checked) {
+      ctx.globalAlpha = $('op').value / 100;
+      (T.images || []).forEach(function (im) {
+        var el = imgs[im.id]; if (!el) return;
+        var p = T.toBlocks(im.id, 0, 0);
+        ctx.drawImage(el, X(p.x), Y(p.y), im.widthPx * z / im.pxPerBlockX, im.heightPx * z / im.pxPerBlockY);
+      });
+      ctx.globalAlpha = 1;
+    }
+
+    // grilă
+    ctx.font = '10px system-ui';
+    if ($('l_grid').checked) {
+      ctx.strokeStyle = '#ddd'; ctx.lineWidth = 1; ctx.beginPath();
+      for (k = Math.ceil(vx0); k <= vx1; k++) { var gx = Math.round(X(k)) + 0.5; ctx.moveTo(gx, 0); ctx.lineTo(gx, H - PAD_B); }
+      for (k = Math.ceil(Y0); k <= Y1; k++) { var gy = Math.round(Y(k)) + 0.5; ctx.moveTo(0, gy); ctx.lineTo(W, gy); }
+      ctx.stroke();
+    }
+    // podea (y=0) mereu
+    ctx.strokeStyle = '#555'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, Y(0)); ctx.lineTo(W, Y(0)); ctx.stroke();
+    // etichete
+    ctx.fillStyle = '#333';
+    for (k = Math.ceil(vx0 / 5) * 5; k <= vx1; k += 5) ctx.fillText(String(k), X(k) + 2, H - 6);
+    for (k = 0; k <= 11; k++) ctx.fillText(String(k), 2, Y(k) - 2);
+
+    // transcriere
+    if ($('l_tr').checked) T.objects.forEach(function (t) {
+      var b = tBox(t); if (b.x > vx1 || b.x + b.w < vx0) return; drawTr(t);
+    });
+
+    // nivel
+    if (L && $('l_lv').checked) {
+      // limite navă
+      var ports = (L.objects || []).filter(function (p) { return p.type === 'portal'; }).sort(function (a, b) { return a.x - b.x; });
+      var sb = L.shipBounds || { floor: 0, ceiling: 10 }, from = null;
+      ctx.strokeStyle = '#08c'; ctx.lineWidth = 1.5; dash(true);
+      function seg(a, b) { [sb.floor, sb.ceiling].forEach(function (yy) { ctx.beginPath(); ctx.moveTo(X(a), Y(yy)); ctx.lineTo(X(b), Y(yy)); ctx.stroke(); }); }
+      ports.forEach(function (p) {
+        if (p.mode === 'ship' && from === null) from = p.x;
+        else if (p.mode !== 'ship' && from !== null) { seg(from, p.x); from = null; }
+      });
+      if (from !== null) seg(from, L.finishX);
+      dash(false);
+
+      (L.objects || []).forEach(function (o) {
+        var b = lvBox(o); if (b.x > vx1 || b.x + b.w < vx0) { if (!(o.orig)) return; }
+        if (o.orig) drawLv(Object.assign({}, o, o.orig), 'orig');
+        drawLv(o, 'normal');
+        if (o.mod) {
+          ctx.strokeStyle = 'orange'; ctx.lineWidth = 2.5; dash(false);
+          ctx.beginPath(); ctx.rect(X(b.x) - 2, Y(b.y + b.h) - 2, b.w * z + 4, b.h * z + 4); ctx.stroke();
+          var bx = X(b.x) + b.w * z + 2, by = Y(b.y + b.h) - 2;
+          ctx.fillStyle = 'orange'; ctx.beginPath(); ctx.arc(bx, by, 7, 0, 7); ctx.fill();
+          ctx.fillStyle = '#000'; ctx.font = 'bold 10px system-ui'; ctx.textAlign = 'center'; ctx.fillText(modNum[o.id], bx, by + 3.5); ctx.textAlign = 'left';
+        }
+      });
+      // scoase
+      (L.removed || []).forEach(function (r) {
+        var t = trById[r.src]; if (!t) return; var b = tBox(t);
+        ctx.strokeStyle = 'red'; ctx.lineWidth = 1.5; dash(true);
+        ctx.beginPath(); ctx.rect(X(b.x), Y(b.y + b.h), b.w * z, b.h * z); ctx.stroke(); dash(false);
+        ctx.fillStyle = 'red'; ctx.font = '10px system-ui'; ctx.fillText('scos', X(b.x) + 2, Y(b.y + b.h) - 3);
+      });
+      // final & start
+      ctx.strokeStyle = '#080'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(X(L.finishX), 0); ctx.lineTo(X(L.finishX), Y(0)); ctx.stroke();
+      ctx.fillStyle = '#080'; ctx.font = 'bold 11px system-ui'; ctx.fillText('FINAL', X(L.finishX) + 4, 14);
+      var sxp = L.startX || 0;
+      ctx.strokeStyle = '#06a'; ctx.lineWidth = 1.5; rectPath(sxp, 0, 1, 1); ctx.stroke();
+      ctx.fillStyle = '#06a'; ctx.fillText('START', X(sxp), Y(1) - 3);
+    }
+
+    // soluție
+    if (S && $('l_sol').checked) {
+      var tr = S.trace || [];
+      ctx.lineCap = 'round';
+      for (i = 1; i < tr.length; i++) {
+        var a = tr[i - 1], b2 = tr[i];
+        if (b2[0] < vx0 - 1 || a[0] > vx1 + 1) continue;
+        ctx.strokeStyle = b2[2] === 'ship' ? '#08c' : '#2a2';
+        ctx.lineWidth = b2[3] ? 4 : 1.5;
+        var off = b2[2] === 'ship' ? 0.3 : 0.5; // centrul jucătorului aprox.
+        ctx.beginPath(); ctx.moveTo(X(a[0]) + 0, Y(a[1] + (a[2] === 'ship' ? 0.3 : 0.5))); ctx.lineTo(X(b2[0]), Y(b2[1] + off)); ctx.stroke();
+      }
+      ctx.lineCap = 'butt';
+      var colors = { jump: '#2a2', orb: '#d90', pad: '#f80', portal: '#a2c', finish: '#080' };
+      (S.events || []).forEach(function (e) {
+        if (e.x < vx0 - 2 || e.x > vx1 + 2) return;
+        var red = e.windowMs != null && e.windowMs < 100;
+        var cx = X(e.x), cy = Y(e.y + 0.5);
+        ctx.fillStyle = red ? '#e00' : (colors[e.kind] || '#333'); ctx.strokeStyle = '#000'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(cx, cy, 5, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.font = '10px system-ui'; ctx.fillStyle = red ? '#e00' : '#000';
+        var lbl = e.kind[0] + (e.windowMs != null ? ' ' + Math.round(e.windowMs) + 'ms' : '');
+        ctx.fillText(lbl, cx + 7, cy - 6);
+      });
+    }
+
+    // flash
+    if (flash && performance.now() < flash.until) {
+      if (Math.floor(performance.now() / 150) % 2 === 0) {
+        var fb = flash.box;
+        ctx.strokeStyle = '#f0f'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.rect(X(fb.x) - 5, Y(fb.y + fb.h) - 5, fb.w * z + 10, fb.h * z + 10); ctx.stroke();
+      }
+      draw();
+    }
+  }
+
+  // ---------- dimensiuni ----------
+  function resize() {
+    var w = Math.max(300, wrap.clientWidth);
+    var h = Math.round((Y1 - Y0) * z) + PAD_B;
+    cv.width = w; cv.height = h;
+    spacer.style.width = Math.round((X1 - X0) * z) + 'px';
+    draw();
+  }
+  function setZoom(nz) {
+    var centre = X0 + (wrap.scrollLeft + wrap.clientWidth / 2) / z;
+    z = nz; $('zv').textContent = z; resize();
+    wrap.scrollLeft = (centre - X0) * z - wrap.clientWidth / 2;
+  }
+  $('zoom').addEventListener('input', function () { setZoom(+this.value); });
+  ['l_img', 'op', 'l_tr', 'l_lv', 'l_sol', 'l_grid'].forEach(function (id) { $(id).addEventListener('input', draw); });
+  wrap.addEventListener('scroll', draw);
+  window.addEventListener('resize', resize);
+
+  // ---------- tooltip ----------
+  var tip = $('tip');
+  cv.addEventListener('mouseleave', function () { tip.style.display = 'none'; });
+  cv.addEventListener('mousemove', function (ev) {
+    var r = cv.getBoundingClientRect();
+    var wx = X0 + (ev.clientX - r.left + sx) / z, wy = Y1 - (ev.clientY - r.top) / z;
+    var hit = null, m = 3 / z, lines;
+    function inb(b) { return wx >= b.x - m && wx <= b.x + b.w + m && wy >= b.y - m && wy <= b.y + b.h + m; }
+    if (L && $('l_lv').checked) {
+      var os = L.objects || [];
+      for (var i = os.length - 1; i >= 0; i--) {
+        if (os[i].type === 'deco') continue;
+        if (inb(lvBox(os[i]))) { hit = { lv: os[i] }; break; }
+      }
+      if (!hit) (L.removed || []).forEach(function (rm) { var t = trById[rm.src]; if (t && inb(tBox(t))) hit = { removed: rm, tr: t }; });
+    }
+    if (!hit && $('l_tr').checked) {
+      for (var j = T.objects.length - 1; j >= 0; j--) {
+        var t2 = T.objects[j]; if (t2.kind === 'line') continue;
+        if (inb(tBox(t2))) { hit = { tr: t2 }; break; }
+      }
+    }
+    if (!hit) { tip.style.display = 'none'; return; }
+    if (hit.lv) {
+      var o = hit.lv, t = o.src ? trById[o.src] : null;
+      lines = ['id: ' + o.id, 'tip: ' + o.type + (o.mode ? ' (' + o.mode + ')' : '') + (o.dir ? ' ' + o.dir : '') + (o.small ? ' mic' : ''), 'src: ' + (o.src || '— (adăugat)')];
+      if (t && t.note) lines.push('desen: ' + t.note);
+      if (o.mod) lines.push('MODIFICARE #' + modNum[o.id] + ': ' + o.mod);
+    } else if (hit.removed) {
+      lines = ['SCOS: ' + hit.removed.src, 'motiv: ' + (hit.removed.reason || '—'), 'desen: ' + (hit.tr.note || '')];
+    } else {
+      lines = ['transcriere: ' + hit.tr.id, 'tip: ' + hit.tr.kind + (hit.tr.count ? ' ×' + hit.tr.count : ''), 'desen: ' + (hit.tr.note || '')];
+    }
+    tip.textContent = lines.join('\n'); tip.style.display = 'block';
+    tip.style.left = Math.min(ev.clientX + 14, window.innerWidth - 380) + 'px'; tip.style.top = (ev.clientY + 14) + 'px';
+  });
+
+  // ---------- lista modificărilor ----------
+  var ol = $('mods');
+  if (!L) { var li0 = document.createElement('li'); li0.className = 'static'; li0.textContent = 'Nivelul nu a fost generat.'; ol.appendChild(li0); }
+  modItems.forEach(function (it) {
+    var li = document.createElement('li');
+    if (it.n) li.value = it.n;
+    li.textContent = (it.kind === 'note' ? 'Notă: ' : '') + it.text;
+    if (it.kind === 'note' || it.x == null) li.className = 'static';
+    else li.addEventListener('click', function () {
+      wrap.scrollLeft = (it.x - X0) * z - wrap.clientWidth / 3;
+      var box = it.obj ? lvBox(it.obj) : tBox(trById[it.removed.src]);
+      flash = { box: box, until: performance.now() + 1800 }; draw();
+      wrap.scrollIntoView({ block: 'nearest' });
+    });
+    ol.appendChild(li);
+  });
+  // notele nu sunt numerotate: listă separată vizual prin li fără value — le lăsăm în același <ol>
+
+  // ---------- verificare ----------
+  var v = $('verify');
+  function p(t, cls) { var d = document.createElement('div'); d.textContent = t; if (cls) d.className = cls; v.appendChild(d); }
+  if (!S || !S.report) p('Soluția nu a fost încă generată (level/solution.js lipsește sau nu are raport).');
+  else {
+    var R = S.report;
+    p('Terminabil: ' + (R.completable ? 'DA' : 'NU'), R.completable ? '' : 'bad');
+    if (R.minWindowMs != null) p('Cea mai mică fereastră de timp: ' + R.minWindowMs + ' ms', R.minWindowMs < 100 ? 'bad' : '');
+    if (R.shipMinClearance != null) p('Spațiu minim liber navă: ' + R.shipMinClearance + ' blocuri');
+    if (R.tightest && R.tightest.length) {
+      p('Cele mai strânse momente:');
+      var ul = document.createElement('ul');
+      R.tightest.forEach(function (t) { var li = document.createElement('li'); li.textContent = 'x=' + t.x + ' · ' + t.kind + ' · ' + t.windowMs + ' ms' + (t.note ? ' — ' + t.note : ''); ul.appendChild(li); });
+      v.appendChild(ul);
+    }
+    if (R.notes && R.notes.length) {
+      p('Note:'); var ul2 = document.createElement('ul');
+      R.notes.forEach(function (n) { var li = document.createElement('li'); li.textContent = n; ul2.appendChild(li); });
+      v.appendChild(ul2);
+    }
+  }
+
+  setTimeout(function () { (window.__loadErr || []).forEach(function () {}); }, 0);
+  resize();
+  window.__mock = { render: render, setScroll: function (px) { wrap.scrollLeft = px; } };
+})();
+</script>
+</body>
+</html>

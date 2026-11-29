@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d2a">
+<title>Nivelul din desen</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 fill=%22%23ffb21e%22/%3E%3Crect x=%224%22 y=%224%22 width=%228%22 height=%228%22 fill=%22%232fe0ff%22/%3E%3C/svg%3E">
+<style>
+  :root {
+    --fg: #ffffff;
+    --muted: rgba(255, 255, 255, 0.72);
+    --panel: rgba(8, 10, 30, 0.78);
+    --line: rgba(160, 240, 255, 0.55);
+    --accent: #2fe0ff;
+    --accent2: #ffb21e;
+    --green: #3dff7a;
+    --font: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: #0b0d2a; color: var(--fg); font-family: var(--font);
+    -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+  }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+  .overlay {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    padding: 16px; z-index: 10; touch-action: none;
+  }
+  .overlay[hidden] { display: none; }
+  .dim { background: rgba(4, 5, 18, 0.45); }
+  .panel {
+    background: var(--panel); border: 2px solid var(--line); border-radius: 14px;
+    padding: clamp(14px, 4vh, 28px) clamp(18px, 4vw, 40px); text-align: center;
+    box-shadow: 0 0 40px rgba(47, 224, 255, 0.25), inset 0 0 30px rgba(47, 224, 255, 0.08);
+    max-width: min(560px, 100%); max-height: 100%; overflow: auto;
+  }
+  h1 {
+    margin: 0 0 0.3em; font-size: clamp(30px, 7vh, 58px); letter-spacing: 0.02em; line-height: 1.05;
+    color: #fff; text-shadow: 0 0 18px rgba(47, 224, 255, 0.8), 0 3px 0 #10123a;
+  }
+  h2 { margin: 0 0 0.4em; font-size: clamp(24px, 6vh, 42px); text-shadow: 0 0 14px rgba(61, 255, 122, 0.7); }
+  .start-panel { background: transparent; border: none; box-shadow: none; }
+  .cta {
+    font-size: clamp(15px, 3.2vh, 22px); font-weight: bold; margin: 0.4em 0 0.8em;
+    animation: blink 1.4s ease-in-out infinite;
+  }
+  @keyframes blink { 50% { opacity: 0.45; } }
+  .best { color: var(--green); font-weight: bold; font-size: clamp(14px, 2.8vh, 19px); min-height: 1.2em; }
+  .keys { color: var(--muted); font-size: clamp(11px, 2.2vh, 14px); line-height: 1.6; margin-top: 0.8em; }
+  kbd {
+    display: inline-block; padding: 0 6px; border: 1px solid rgba(255,255,255,0.4); border-radius: 4px;
+    font-family: var(--font); font-size: 0.92em; background: rgba(255,255,255,0.08);
+  }
+  .btns { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; align-items: stretch; }
+  button {
+    font: bold clamp(14px, 2.8vh, 18px) var(--font); color: #fff; cursor: pointer;
+    background: linear-gradient(#1c2160, #11143e); border: 2px solid var(--line); border-radius: 10px;
+    padding: 10px 22px; min-width: 220px; touch-action: manipulation;
+  }
+  button:hover, button:focus-visible { border-color: #fff; box-shadow: 0 0 14px rgba(47, 224, 255, 0.6); outline: none; }
+  button.primary { background: linear-gradient(#ffc540, #e08a00); color: #1a1030; border-color: #fff3c0; }
+  button.small { min-width: 0; padding: 6px 14px; font-size: 14px; }
+  .info { color: var(--muted); font-size: clamp(13px, 2.6vh, 16px); }
+  #pauseBtn {
+    position: fixed; top: 8px; right: 10px; z-index: 5; min-width: 0; width: 44px; height: 44px; padding: 0;
+    font-size: 18px; letter-spacing: 1px; background: rgba(8, 10, 30, 0.55);
+  }
+  #pauseBtn[hidden] { display: none; }
+  /* pe telefon ținut vertical: sugestie de rotire (jocul merge oricum) */
+  #rotateHint {
+    display: none; position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 6;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px;
+    font-size: 14px; color: var(--muted); pointer-events: none; white-space: nowrap;
+  }
+  @media (orientation: portrait) and (pointer: coarse) { #rotateHint { display: block; } }
+  @media (max-height: 420px) {
+    .btns { flex-direction: row; flex-wrap: wrap; justify-content: center; }
+    button { min-width: 0; }
+    .keys { display: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Nivelul din desen — joc"></canvas>
+
+<div id="rotateHint">Întoarce telefonul orizontal pentru o imagine mai bună</div>
+<button id="pauseBtn" hidden aria-label="Pauză" title="Pauză (Esc)">II</button>
+
+<!-- Ecranul de start -->
+<div id="startScreen" class="overlay dim" hidden>
+  <div class="panel start-panel">
+    <h1>Nivelul din desen</h1>
+    <div class="cta">Apasă Space / click / atinge ecranul ca să începi</div>
+    <div class="best" id="startBest"></div>
+    <div class="btns" style="align-items:center">
+      <button id="demoBtn" class="small">Demo automat (A)</button>
+    </div>
+    <div class="keys">
+      Sari / zbori: <kbd>Space</kbd> <kbd>↑</kbd> <kbd>W</kbd> click sau atingere (ține apăsat)<br>
+      <kbd>Esc</kbd>/<kbd>P</kbd> pauză · <kbd>C</kbd> antrenament (<kbd>Z</kbd> punct de control, <kbd>X</kbd> șterge) ·
+      <kbd>M</kbd> sunet · <kbd>H</kbd> hitbox-uri · <kbd>R</kbd> reia
+    </div>
+  </div>
+</div>
+
+<!-- Pauza -->
+<div id="pauseScreen" class="overlay dim" hidden>
+  <div class="panel">
+    <h2>Pauză</h2>
+    <div class="info" id="pauseInfo"></div>
+    <div class="btns">
+      <button id="resumeBtn" class="primary">Continuă</button>
+      <button id="restartBtn">Reîncepe (R)</button>
+      <button id="practiceBtn">Mod antrenament (C)</button>
+      <button id="muteBtn">Sunet: pornit (M)</button>
+      <button id="menuBtn">Meniu principal</button>
+    </div>
+  </div>
+</div>
+
+<!-- Final -->
+<div id="winScreen" class="overlay" hidden>
+  <div class="panel">
+    <h2>Nivel complet!</h2>
+    <div class="info" id="winMode"></div>
+    <div class="info" id="winAttempts"></div>
+    <div class="best" id="winBest"></div>
+    <div class="btns">
+      <button id="againBtn" class="primary">Joacă din nou</button>
+      <button id="winMenuBtn">Meniu principal</button>
+    </div>
+  </div>
+</div>
+
+<!-- Scripturi simple (fără module), ca să meargă și direct din file:// -->
+<script src="engine/physics.js"></script>
+<script src="level/level.js"></script>
+<script src="level/solution.js"></script>
+<script src="game/audio.js"></script>
+<script src="game/render.js"></script>
+<script src="game/main.js"></script>
+</body>
+</html>
