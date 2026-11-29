@@ -1,4 +1,4 @@
-/* render.js — desenarea jocului „Nivelul din desen" (canvas 2D, fără librării).
+/* render.js — desenarea jocului „Tudash" (canvas 2D, fără librării).
  *
  * Totul e desenat procedural, în stil neon/geometric original (nu folosește grafica jocului
  * care l-a inspirat). Lumea e în unități de bloc (y în SUS, podeaua y = 0); conversia în pixeli

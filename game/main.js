@@ -346,9 +346,18 @@
     $('practiceBtn').hidden = game.demo;
     $('pauseInfo').textContent = 'Încercarea ' + game.attempt + ' · ' + Math.floor(progressOf(game.state) * 100) + '%';
   }
-  function updateMuteButton() { $('muteBtn').textContent = A.isMuted() ? 'Sunet: oprit (M)' : 'Sunet: pornit (M)'; }
+  function updateMuteButton() {
+    const m = A.isMuted();
+    $('muteBtn').textContent = m ? 'Sunet: oprit (M)' : 'Sunet: pornit (M)';
+    $('menuMuteLbl').textContent = m ? 'Sunet: oprit' : 'Sunet: pornit';
+    $('menuMuteBtn').classList.toggle('off', m);
+    $('menuMuteBtn').setAttribute('aria-pressed', String(m));
+  }
   function updateStartScreen() {
-    $('startBest').textContent = game.best > 0 ? 'Cel mai bun: ' + Math.floor(game.best) + '%' : '';
+    const b = game.best > 0 ? Math.floor(game.best) : 0;
+    $('bestWrap').hidden = !b;
+    $('startBest').textContent = b + '%';
+    $('bestBar').style.width = Math.min(100, b) + '%';
   }
   function toMenu() {
     A.stopMusic();
@@ -371,7 +380,12 @@
     e.preventDefault();
     startGame(false);
   });
+  onBtn('playBtn', () => startGame(false));
+  onBtn('practiceStartBtn', () => { startGame(false); togglePractice(); });
   onBtn('demoBtn', () => startGame(true));
+  onBtn('menuMuteBtn', () => { A.toggleMute(); updateMuteButton(); });
+  $('origLink').addEventListener('pointerdown', (e) => e.stopPropagation());
+  $('controls').addEventListener('pointerdown', (e) => e.stopPropagation());
   onBtn('resumeBtn', resume);
   onBtn('restartBtn', () => { hideOverlays(); beginAttempt(); });
   onBtn('practiceBtn', togglePractice);

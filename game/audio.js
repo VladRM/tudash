@@ -1,4 +1,4 @@
-/* audio.js - modul audio procedural pentru jocul "Nivelul din desen".
+/* audio.js - modul audio procedural pentru jocul "Tudash".
  * Fara fisiere audio, fara librarii: totul din oscilatoare + zgomot (WebAudio).
  * API: window.GDAudio = { unlock, startMusic, stopMusic, pauseMusic, resumeMusic,
  *                         sfx, toggleMute, isMuted, setMuted }

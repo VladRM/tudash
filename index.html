@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0b0d2a">
-<title>Nivelul din desen</title>
+<title>Tudash</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 fill=%22%23ffb21e%22/%3E%3Crect x=%224%22 y=%224%22 width=%228%22 height=%228%22 fill=%22%232fe0ff%22/%3E%3C/svg%3E">
 <style>
   :root {
@@ -81,28 +81,142 @@
     button { min-width: 0; }
     .keys { display: none; }
   }
+
+  /* ───────── meniu principal ───────── */
+  #startScreen.menu { background: radial-gradient(ellipse at 50% 40%, rgba(11,13,42,0.55), rgba(4,5,18,0.82)); overflow: auto; }
+  .menu-inner { display: flex; flex-direction: column; align-items: center; gap: clamp(8px, 2.2vh, 20px); max-height: 100%; margin: auto; text-align: center; }
+  .logo-wrap { display: flex; align-items: center; gap: clamp(10px, 2vw, 22px); animation: drop .7s cubic-bezier(.2,1.4,.4,1) both; }
+  .logo-cube { width: clamp(44px, 10vh, 84px); height: auto; flex: none; filter: drop-shadow(0 0 14px rgba(255,178,30,.7)); animation: bob 1.8s ease-in-out infinite; }
+  .cube-rot { transform-box: fill-box; transform-origin: center; animation: spin 3.6s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translateY(-10%); } }
+  @keyframes spin { 0%,35% { transform: rotate(0); } 60%,100% { transform: rotate(90deg); } }
+  .logo { margin: 0; font-size: clamp(40px, min(13vh, 17vw), 118px); line-height: 1; font-weight: 900; font-style: italic; letter-spacing: .04em; text-shadow: none; transform: skewX(-8deg); }
+  .logo span {
+    display: inline-block; padding: 0 .06em;
+    background: linear-gradient(100deg, #2fe0ff 0%, #8f6bff 45%, #ff4fd8 75%, #ffb21e 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 0 14px rgba(47,224,255,.55)) drop-shadow(0 4px 0 #10123a);
+    animation: glow 3s ease-in-out infinite;
+  }
+  @keyframes glow { 50% { filter: drop-shadow(0 0 24px rgba(255,79,216,.7)) drop-shadow(0 4px 0 #10123a); } }
+  .sub { margin-top: .3em; font-size: clamp(12px, 2.6vh, 20px); color: var(--muted); letter-spacing: .12em; text-transform: uppercase; }
+  button.play {
+    width: clamp(84px, 20vh, 150px); height: clamp(84px, 20vh, 150px); min-width: 0; padding: 0; border-radius: 50%;
+    display: grid; place-items: center; color: #1a1030; border: 4px solid #fff3c0;
+    background: radial-gradient(circle at 35% 30%, #ffd75e, #ff9a00 70%);
+    animation: rise .6s .25s both, pulse 1.8s ease-in-out infinite;
+  }
+  button.play svg { width: 48%; height: 48%; margin-left: 6%; }
+  button.play:hover { transform: scale(1.06); }
+  button.play:active { transform: scale(.96); }
+  @keyframes pulse { 0%,100% { box-shadow: 0 0 18px 2px rgba(255,178,30,.55), 0 0 0 0 rgba(255,178,30,.45); } 50% { box-shadow: 0 0 34px 8px rgba(255,178,30,.8), 0 0 0 16px rgba(255,178,30,0); } }
+  .hint { color: var(--muted); font-size: clamp(11px, 2.2vh, 15px); animation: rise .6s .35s both; }
+  .row { display: flex; gap: clamp(8px, 1.6vw, 16px); justify-content: center; animation: rise .6s .45s both; }
+  button.sec { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: clamp(84px, 11vw, 120px); min-height: 56px; padding: 8px 12px; font-size: clamp(12px, 2.4vh, 15px); }
+  button.sec svg { width: 24px; height: 24px; }
+  #menuMuteBtn .slash { display: none; }
+  #menuMuteBtn.off .slash { display: block; }
+  #menuMuteBtn.off .waves { display: none; }
+  #menuMuteBtn.off { color: #ff8aa0; }
+  .best-wrap { width: clamp(180px, 28vh, 260px); animation: rise .6s .55s both; }
+  .best-wrap[hidden] { display: none; }
+  .best-label { font-size: clamp(12px, 2.4vh, 15px); color: var(--green); margin-bottom: 4px; }
+  .bar { height: 8px; border-radius: 4px; background: rgba(255,255,255,.15); overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #3dff7a, #2fe0ff); box-shadow: 0 0 10px rgba(61,255,122,.8); }
+  .controls { color: var(--muted); font-size: clamp(11px, 2.2vh, 14px); animation: rise .6s .6s both; max-width: min(620px, 100%); }
+  .controls summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid rgba(255,255,255,.3); }
+  .controls summary::-webkit-details-marker { display: none; }
+  .controls summary:focus-visible { outline: 2px solid var(--accent); }
+  .controls[open] summary { background: rgba(255,255,255,.1); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 8px; }
+  .chips span { padding: 3px 8px; border-radius: 12px; background: rgba(255,255,255,.07); white-space: nowrap; }
+  .chips kbd { margin-right: 3px; }
+  .foot { color: var(--muted); font-size: clamp(11px, 2.1vh, 14px); text-decoration: underline; display: inline-flex; align-items: center; min-height: 32px; animation: rise .6s .7s both; }
+  .foot:hover, .foot:focus-visible { color: #fff; outline: none; }
+  @keyframes drop { from { opacity: 0; transform: translateY(-40px) scale(.8); } }
+  @keyframes rise { from { opacity: 0; transform: translateY(16px); } }
+  @media (prefers-reduced-motion: reduce) {
+    .menu-inner *, .menu-inner { animation: none !important; transition: none !important; }
+  }
+  @media (max-height: 420px) {
+    .menu-inner { gap: 6px; }
+    .logo-wrap { gap: 10px; }
+    .logo { font-size: 42px; }
+    .logo-cube { width: 40px; }
+    .sub { margin-top: 0; font-size: 11px; }
+    button.play { width: 72px; height: 72px; }
+    button.sec { flex-direction: row; min-width: 0; min-height: 44px; padding: 6px 12px; }
+    .hint { display: none; }
+    .best-wrap { display: flex; align-items: center; gap: 8px; width: 220px; }
+    .best-label { margin: 0; white-space: nowrap; }
+    .bar { flex: 1; }
+    .foot { display: none; }
+    .controls summary { min-height: 32px; }
+    .keys { display: none; }
+  }
+  @media (max-height: 420px) and (orientation: landscape) {
+    .menu-inner { display: grid; grid-template-columns: auto auto; column-gap: 28px; row-gap: 6px; align-items: center; justify-items: center; }
+    .logo-wrap { grid-column: 1; grid-row: 1 / 3; flex-direction: column; }
+    .menu-inner > .play { grid-column: 2; grid-row: 1; }
+    .menu-inner > .row { grid-column: 2; grid-row: 2; }
+    .menu-inner > .best-wrap, .menu-inner > .controls, .menu-inner > .foot { grid-column: 1 / 3; }
+  }
+  @media (max-width: 480px) {
+    .menu-inner { width: 100%; }
+    .logo-wrap { flex-direction: column; gap: 4px; }
+    .row { width: 100%; gap: 8px; }
+    button.sec { min-width: 0; flex: 1 1 0; padding: 8px 4px; font-size: 12px; }
+    .sub { font-size: 11px; letter-spacing: .08em; }
+  }
 </style>
 </head>
 <body>
-<canvas id="game" aria-label="Nivelul din desen — joc"></canvas>
+<canvas id="game" aria-label="Tudash — joc"></canvas>
 
 <div id="rotateHint">Întoarce telefonul orizontal pentru o imagine mai bună</div>
 <button id="pauseBtn" hidden aria-label="Pauză" title="Pauză (Esc)">II</button>
 
 <!-- Ecranul de start -->
-<div id="startScreen" class="overlay dim" hidden>
-  <div class="panel start-panel">
-    <h1>Nivelul din desen</h1>
-    <div class="cta">Apasă Space / click / atinge ecranul ca să începi</div>
-    <div class="best" id="startBest"></div>
-    <div class="btns" style="align-items:center">
-      <button id="demoBtn" class="small">Demo automat (A)</button>
+<div id="startScreen" class="overlay dim menu" hidden>
+  <div class="menu-inner">
+    <div class="logo-wrap">
+      <svg class="logo-cube" viewBox="0 0 64 64" aria-hidden="true"><g class="cube-rot"><rect x="6" y="6" width="52" height="52" rx="6" fill="#ffb21e" stroke="#fff3c0" stroke-width="3"/><rect x="21" y="21" width="22" height="22" rx="2" fill="#2fe0ff" stroke="#0b0d2a" stroke-width="3"/></g></svg>
+      <div>
+        <h1 class="logo" aria-label="Tudash"><span>TUDASH</span></h1>
+        <div class="sub">un nivel desenat de Tudor</div>
+      </div>
     </div>
-    <div class="keys">
-      Sari / zbori: <kbd>Space</kbd> <kbd>↑</kbd> <kbd>W</kbd> click sau atingere (ține apăsat)<br>
-      <kbd>Esc</kbd>/<kbd>P</kbd> pauză · <kbd>C</kbd> antrenament (<kbd>Z</kbd> punct de control, <kbd>X</kbd> șterge) ·
-      <kbd>M</kbd> sunet · <kbd>H</kbd> hitbox-uri · <kbd>R</kbd> reia
+
+    <button id="playBtn" class="play" aria-label="Joacă">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>
+    </button>
+    <div class="hint">Apasă oriunde, <kbd>Space</kbd> sau <kbd>Enter</kbd> ca să începi</div>
+
+    <div class="row">
+      <button id="practiceStartBtn" class="sec"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4m0 0h11l-2 4 2 4H5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Antrenament</span></button>
+      <button id="demoBtn" class="sec"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="12" r="1.6" fill="currentColor"/><circle cx="15" cy="12" r="1.6" fill="currentColor"/></svg><span>Demo</span></button>
+      <button id="menuMuteBtn" class="sec" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><g class="waves" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></g><path class="slash" d="M15 9l6 6m0-6l-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span id="menuMuteLbl">Sunet</span></button>
     </div>
+
+    <div class="best-wrap" id="bestWrap" hidden>
+      <div class="best-label">Record: <b id="startBest"></b></div>
+      <div class="bar"><i id="bestBar"></i></div>
+    </div>
+
+    <details class="controls" id="controls">
+      <summary>Controale</summary>
+      <div class="chips">
+        <span><kbd>Space</kbd><kbd>↑</kbd><kbd>W</kbd> sari / zbori</span>
+        <span><kbd>Esc</kbd> pauză</span>
+        <span><kbd>C</kbd> antrenament</span>
+        <span><kbd>Z</kbd> punct control</span>
+        <span><kbd>X</kbd> șterge</span>
+        <span><kbd>M</kbd> sunet</span>
+        <span><kbd>A</kbd> demo</span>
+        <span><kbd>R</kbd> reia</span>
+      </div>
+    </details>
+
+    <a class="foot" id="origLink" href="mockup.html">Vezi desenul original și cum a fost construit nivelul</a>
   </div>
 </div>
 

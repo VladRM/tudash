@@ -1,4 +1,4 @@
-# tudash — Nivelul din desen
+# Tudash
 
 Un joculeț în stilul Geometry Dash, construit după un nivel desenat de mână pe două foi
 ([geometry_dash_1.jpeg](geometry_dash_1.jpeg) — secțiunea cu cubul, [geometry_dash_2.jpeg](geometry_dash_2.jpeg) — secțiunea cu nava).
