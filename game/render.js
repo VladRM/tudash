@@ -27,6 +27,10 @@
     CAM_EASE_SHIP: 2.6,      // viteza cu care camera încadrează culoarul navei
     SHIP_BAND: [0, 10],      // culoarul navei (podea, tavan) implicit; nivelul îl dă în shipBounds
     SHIP_CAM_LIFT: 0.4,      // în modul navă, ridică puțin încadrarea ca tavanul să nu stea sub bara de progres
+    SHIP_FIT_MARGIN: 0.5,    // culoar înalt: dacă tot culoarul + 0.5 blocuri sus și jos încape pe ecran, camera îl încadrează fix (ca la nivelul 3)
+    SHIP_FOLLOW_DZ: 4.5,     // culoar înalt: zona moartă a camerei navei, simetrică — urcă/coboară când nava e la < 4.5 blocuri de margine (se văd ~3+ blocuri înainte)
+    CAM_EASE_FOLLOW: 6,      // culoar înalt: viteza de urmărire verticală a navei (1/s)
+    SHIP_EDGE_MARGIN: 0.6,   // culoar înalt: camera nu arată mai mult de 0.6 blocuri sub podea / peste tavan
     DPR_MAX: 2,              // limita pentru devicePixelRatio (performanță pe telefoane)
 
     // fundal
@@ -131,6 +135,18 @@
 
     // ─────────── cameră ───────────
     function shipCamY() { return (SHIP_BAND[0] + SHIP_BAND[1]) / 2 + V.SHIP_CAM_LIFT - viewH() / 2; }
+    // culoarul (cu margini) încape în ecran? atunci camera îl încadrează fix; altfel urmărește nava
+    function shipBandFits() { return SHIP_BAND[1] - SHIP_BAND[0] + 2 * V.SHIP_FIT_MARGIN <= viewH(); }
+    // ținta camerei pentru un culoar înalt: zonă moartă simetrică în jurul navei, apoi limitare la culoar
+    function shipFollowTarget(py, cur) {
+      const vh = viewH(), dz = Math.min(V.SHIP_FOLLOW_DZ, vh / 2 - 0.5);
+      let t = cur;
+      if (py + 1 > t + vh - dz) t = py + 1 - (vh - dz);
+      if (py < t + dz) t = py - dz;
+      const lo = SHIP_BAND[0] - V.SHIP_EDGE_MARGIN, hi = SHIP_BAND[1] + V.SHIP_EDGE_MARGIN - vh;
+      return Math.min(hi, Math.max(lo, t));
+    }
+    function shipCamTarget(py, cur) { return shipBandFits() ? shipCamY() : shipFollowTarget(py, cur); }
     function cubeCamTarget(py, cur) {
       let t = cur;
       const top = t + viewH();
@@ -143,7 +159,7 @@
     function cubeFloorBottom() { return Math.min(V.CAM_CUBE_BOTTOM, -(viewH() - V.VIEW_H) / 2 + V.CAM_CUBE_BOTTOM); }
     function resetCamera(p) {
       modeMix = p.mode === 'ship' ? 1 : 0;
-      camTarget = p.mode === 'ship' ? shipCamY() : cubeCamTarget(p.y, cubeFloorBottom());
+      camTarget = p.mode === 'ship' ? shipCamTarget(p.y, camY) : cubeCamTarget(p.y, cubeFloorBottom());
       camY = camTarget;
       camX = p.x - V.PLAYER_SX * viewW();
     }
@@ -151,8 +167,9 @@
       modeMix += ((p.mode === 'ship' ? 1 : 0) - modeMix) * ease(dt, 3);
       camX = p.x - V.PLAYER_SX * viewW();
       if (p.mode === 'ship') {
-        camTarget = shipCamY();
-        camY += (camTarget - camY) * ease(dt, V.CAM_EASE_SHIP);
+        const fits = shipBandFits();
+        camTarget = shipCamTarget(p.y, camTarget);
+        camY += (camTarget - camY) * ease(dt, fits ? V.CAM_EASE_SHIP : V.CAM_EASE_FOLLOW);
       } else {
         camTarget = cubeCamTarget(p.y, camTarget);
         camY += (camTarget - camY) * ease(dt, V.CAM_EASE);
@@ -344,11 +361,14 @@
       return list.filter((o) => maxXOf(o) >= a && minXOf(o) <= b);
     }
 
+    // decor cu umplere (tavan / dealuri): sub tot restul
     function drawDeco(h) {
       for (const o of visible(byType.deco, 4)) {
+        if (o.fill === 'none') continue;
         const pts = o.points;
         const avgY = pts.reduce((s, p) => s + p[1], 0) / pts.length;
-        const ceiling = avgY > 4;   // linie de tavan (umplere în sus) sau deal (umplere în jos)
+        // fill 'up' = linie de tavan (umplere în sus), 'down' = deal (umplere în jos); fără fill: după înălțime
+        const ceiling = o.fill ? o.fill === 'up' : avgY > 4;
         ctx.beginPath();
         pts.forEach((p, i) => (i ? ctx.lineTo(sx(p[0]), sy(p[1])) : ctx.moveTo(sx(p[0]), sy(p[1]))));
         ctx.save();
@@ -362,6 +382,21 @@
         ctx.fill();
         ctx.restore();
       }
+    }
+
+    // decor doar contur (fill: 'none' — lanțuri, fețe, tufișuri, grila castelului): desenat peste blocuri
+    function drawDecoOutlines(h) {
+      const list = visible(byType.deco, 4).filter((o) => o.fill === 'none');
+      if (!list.length) return;
+      ctx.save();
+      ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      ctx.strokeStyle = `hsla(${h + 30},90%,88%,0.5)`; ctx.lineWidth = Math.max(1, S * 0.06);
+      for (const o of list) {
+        ctx.beginPath();
+        o.points.forEach((p, i) => (i ? ctx.lineTo(sx(p[0]), sy(p[1])) : ctx.moveTo(sx(p[0]), sy(p[1]))));
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
     function drawBlocks(h) {
@@ -531,7 +566,8 @@
     function drawFinish() {
       const fx = level.finishX;
       if (fx == null || fx < camX - 3 || fx > camX + viewW() + 3) return;
-      const x = sx(fx), y0 = sy(0), y1 = sy(SHIP_BAND[1]);
+      // culoar mai înalt decât ecranul: linia acoperă doar partea vizibilă
+      const x = sx(fx), y0 = Math.min(sy(0), H + S), y1 = Math.max(sy(SHIP_BAND[1]), -S);
       const pulse = Math.sin(time * 5) * 0.5 + 0.5;
       ctx.save();
       const g = ctx.createLinearGradient(x - S * 1.2, 0, x + S * 1.2, 0);
@@ -742,6 +778,7 @@
       drawFinish();
       for (const o of visible(byType.portal, 3)) drawPortal(o, true);
       drawBlocks(h);
+      drawDecoOutlines(h);
       drawPads(v.used || 0);
       drawSpikes(h);
       drawOrbs(v.used || 0);

@@ -6,6 +6,8 @@
 //   drawings  pozele desenelor, față de rădăcina proiectului
 (function (root) {
   const LEVEL_INDEX = [
+    { slug: 'nivel-1', name: 'Nivelul 1', order: 1, drawings: ['drawings/nivel_1_a.jpeg', 'drawings/nivel_1_b.jpeg'] },
+    { slug: 'nivel-2', name: 'Nivelul 2', order: 2, drawings: ['drawings/nivel_2_a.jpeg', 'drawings/nivel_2_b.jpeg'] },
     { slug: 'nivel-3', name: 'Nivelul 3', order: 3, drawings: ['drawings/nivel_3_a.jpeg', 'drawings/nivel_3_b.jpeg'] },
   ];
   root.LEVEL_INDEX = LEVEL_INDEX;

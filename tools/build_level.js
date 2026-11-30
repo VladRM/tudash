@@ -99,7 +99,9 @@ function build(T, opts) {
       const a = conv(o.img, o.x1, 0), c = conv(o.img, o.x2, 0);
       out.push({ id: o.id, type: 'pad', x: r05((a.x + c.x) / 2 - 0.5), y: 0, w: 1, src: o.id });
     } else if (o.kind === 'line') {
-      out.push({ id: o.id, type: 'deco', points: o.points.map(([px, py]) => { const b = conv(o.img, px, py); return [r2(b.x), r2(b.y)]; }), src: o.id });
+      const d = { id: o.id, type: 'deco', points: o.points.map(([px, py]) => { const b = conv(o.img, px, py); return [r2(b.x), r2(b.y)]; }), src: o.id };
+      if (o.fill) d.fill = o.fill;   // 'up' | 'down' | 'none' (vezi docs/SPEC.md)
+      out.push(d);
     }
   }
 

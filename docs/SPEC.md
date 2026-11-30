@@ -72,7 +72,7 @@ Tipuri de obiecte (toate au `id` unic; `src` = id-ul din transcription.js de und
 | `orb` | `x, y` = CENTRUL, `color: 'yellow'` | activare |
 | `pad` | `x, y, w: 1` — stă pe o suprafață la înălțimea `y`, grosime vizuală 0.25 | activare la atingere |
 | `portal` | `x, y, w, h, mode: 'ship'/'cube'` | schimbă modul la atingere |
-| `deco` | `points: [[x,y],...]` | niciuna (doar desen) |
+| `deco` | `points: [[x,y],...]`, opțional `fill: 'up' \| 'down' \| 'none'` | niciuna (doar desen). `up`/`down` = linie de tavan/deal cu umplere până la marginea ecranului (fără `fill`: după înălțime); `none` = doar contur, desenat peste blocuri (lanțuri, fețe, tufișuri, grile) |
 
 ## Fizica (`engine/physics.js` → `window.GDPhysics`)
 

@@ -55,13 +55,16 @@ function analyze(LEVEL, opts = {}) {
 
   // ───────────── utilitare ─────────────
   const nAct = sim.orbs.length + sim.pads.length;
+  // orburile și pad-urile merg doar în modul cub: dacă nivelul nu are portal navă → cub, în modul navă masca
+  // `used` nu mai contează și o scoatem din cheie (altfel combinațiile de orburi opționale înmulțesc stările navei)
+  const shipForgetsUsed = !LEVEL.objects.some((o) => o.type === 'portal' && o.mode === 'cube');
   function key(s) {
     const ship = s.mode === 'ship';
     const qy = ship ? Math.round(s.y * 25) : Math.round(s.y * 200);
     const qv = ship ? Math.round(s.vy / 0.175) : Math.round(s.vy * 20);   // navă: vy se schimbă exact cu 0.175 pe pas
     let k = qy * 4096 + (qv + 2048);
     k = k * 16 + ((ship ? 8 : 0) | (s.grounded ? 4 : 0) | (s.holding ? 2 : 0) | (s.buffer ? 1 : 0));
-    return k * Math.pow(2, nAct) + s.used;
+    return k * Math.pow(2, nAct) + (ship && shipForgetsUsed ? 0 : s.used);
   }
   function adv(s, inp, n = K) {
     for (let i = 0; i < n && !s.dead && !s.won; i++) s = P.step(sim, s, inp);

@@ -26,7 +26,7 @@
   //  orb     {cx,cy}                            inel/orb galben de săritură (cerculeț hașurat)
   //  pad     {x1,x2}                            pad galben de săritură (liniuța groasă de pe podea)
   //  portal  {x1,x2,y1,y2,mode}                 golul prin care intri (trecere în alt mod)
-  //  line    {points:[[x,y],...]}               linie decorativă (tavan / dealuri)
+  //  line    {points:[[x,y],...], fill?}        linie decorativă (tavan / dealuri); fill 'none' = doar contur (vezi docs/SPEC.md)
   const objects = [
     // ───────────── IMAGINEA 1 — secțiunea CUB ─────────────
     { id: 'i1_ceiling', img: 'img1', kind: 'line', note: 'Linia ondulată de sus (tavan/dealuri) — se continuă cu tavanul din imaginea 2',
