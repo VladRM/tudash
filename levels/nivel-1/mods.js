@@ -30,6 +30,11 @@ mods(['i1_s3_1'], { remove: 'Tudor a desenat 3 țepi pe rândul din aer; întins
 // platforma de sus
 mods(['i1_p1_1'], { remove: 'Primii țepi de pe platforma de sus: Tudor a desenat 2, la conversie (întins 1.5×) au ieșit 3. Am scos primul, ca să rămână 2 și să ai loc să aterizezi pe platformă după orbul 2.' });
 mods(['i1_p2_4'], { remove: 'Al doilea șir de pe platforma de sus: Tudor a desenat 3 țepi, la conversie au ieșit 4. Am scos ultimul, ca să rămână 3 (cu 4 nu se poate sări).' });
+// a doua jumătate a secțiunii cub era prea grea (cerut de Vlad: „lasă niște marje de eroare”): trei țepi la rând,
+// săriți de pe loc drept, lasă doar ~55 ms pentru apăsare, iar între cele două șiruri de pe platformă era prea puțin loc
+mods(['i1_s3_2'], { remove: 'Șirul de 3 țepi de pe rândul din aer făcut din 2 (scos primul): peste 3 țepi la rând fereastra de apăsare e foarte mică; cu 2, săritura are ~250 ms marjă și rămâne mai mult loc după țepul singur.' });
+mods(['i1_p2_3'], { remove: 'Al doilea șir de pe platforma de sus făcut din 3 țepi din 2 (scos ultimul), pentru o marjă de eroare mai mare la săritură (~190 ms în loc de ~90 ms).' });
+mods(['i1_p2_1', 'i1_p2_2'], { dx: 1, mod: 'Al doilea șir de pe platforma de sus mutat cu 1 la dreapta: între cele două șiruri era doar 1.5 blocuri — aterizai și trebuia să sari imediat.' });
 mods(['i1_p3'], { remove: 'Cei 4 țepi de sub acoperiș sunt desenați mult mai slab (par șterși, ca și cerculețul de lângă ei). Sub acoperiș cubul nu poate sări (acoperișul e la 2 blocuri deasupra platformei), deci cu ei nivelul nu s-ar putea termina.' });
 
 // ── secțiunea NAVĂ (desenul 2) ──
