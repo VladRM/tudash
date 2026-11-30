@@ -76,6 +76,8 @@
     SOLUTION = SOLUTIONS[slug] || null;
     sim = P.create(LEVEL);
     R = window.GDRender.create(canvas, LEVEL, sim);
+    // muzica nivelului (culorile le ia renderer-ul din aceeași temă, game/themes.js)
+    { const T = window.TUDASH_THEMES || {}; A.setTheme(((T[slug] || T.default || {}).music) || null); }
     objById = {};
     for (const o of LEVEL.objects) objById[o.id] = o;
     game.slug = slug;
@@ -319,8 +321,10 @@
       }
       game.tilt = 0;
     } else {
-      const want = Math.atan2(n.vy, P.CONST.SPEED) * V.SHIP_TILT;
-      game.tilt += (want - game.tilt) * Math.min(1, DT * 18);
+      // valul: vârful arată exact direcția de mers (±45° sau 0 când alunecă), cu o tranziție foarte scurtă
+      const wave = n.mode === 'wave';
+      const want = Math.atan2(n.vy, P.CONST.SPEED) * (wave ? 1 : V.SHIP_TILT);
+      game.tilt += (want - game.tilt) * Math.min(1, DT * (wave ? 60 : 18));
       game.rot = 0;
     }
     if (n.mode !== s.mode) { game.prev = n; game.prevRot = game.rot; game.prevTilt = game.tilt; }
@@ -339,7 +343,7 @@
       R.flash(0.1, '255,210,58');
       A.sfx('pad');
     } else if (ev.startsWith('portal:')) {
-      R.ring(n.x + 0.5, n.y + 0.3, V.PORTAL_A, 3, 0.6, 0.2);
+      R.ring(n.x + 0.5, n.y + 0.3, ev === 'portal:wave' ? (V.PORTAL_WAVE || V.PORTAL_A) : V.PORTAL_A, 3, 0.6, 0.2);
       R.ring(n.x + 0.5, n.y + 0.3, V.PORTAL_B, 2, 0.5, 0.12);
       R.flash(0.35, '255,140,230');
       A.sfx('portal');

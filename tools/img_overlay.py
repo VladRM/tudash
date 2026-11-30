@@ -56,6 +56,13 @@ def main():
                 d.rectangle([o['x1'], o['y1'], o['x2'], o['y2']], outline=(0, 90, 255), width=4)
             elif k == 'slab':
                 d.line([o['x1'], o['y'], o['x2'], o['y']], fill=(0, 160, 0), width=6)
+            elif k == 'spikes' and o.get('dir') in ('left', 'right'):
+                # țepi laterali: șir vertical y1..y2, baza la basePx, vârfurile la tipPx
+                n = o['count']
+                h = (o['y2'] - o['y1']) / n
+                for i in range(n):
+                    y = o['y1'] + i * h
+                    d.polygon([(o['basePx'], y), (o['basePx'], y + h), (o['tipPx'], y + h / 2)], outline=(255, 0, 0), width=3)
             elif k == 'spikes':
                 n = o['count']
                 w = (o['x2'] - o['x1']) / n

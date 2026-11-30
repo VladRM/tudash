@@ -33,17 +33,13 @@
 
   // un cerc desenat (ca linie decorativă), aproximat cu un poligon
   const circle = (cx, cy, r) => Array.from({ length: 13 }, (_, i) => [Math.round(cx + r * Math.cos(i * Math.PI / 6)), Math.round(cy + r * Math.sin(i * Math.PI / 6))]);
-  // un zig-zag (țepi desenați într-o parte, pe care motorul nu-i are) ca linie decorativă
-  const zigzagV = (xBase, xTip, y1, y2, n) => {
-    const pts = [];
-    for (let i = 0; i <= 2 * n; i++) pts.push([i % 2 ? xTip : xBase, Math.round(y1 + (y2 - y1) * i / (2 * n))]);
-    return pts;
-  };
 
   // kind:
   //  block   {x1,x2,y1,y2}                      dreptunghi solid
   //  slab    {x1,x2,y}                          platformă subțire (linie) cu fața de sus la y
   //  spikes  {x1,x2,basePy,tipPy,count,dir}     grup de țepi desenați (count = câți a desenat copilul)
+  //  spikes  {y1,y2,basePx,tipPx,count,dir}     țepi laterali (dir 'left' / 'right'): șir vertical y1..y2, baza la
+  //                                             basePx (peretele), vârfurile la tipPx
   //  orb     {cx,cy}                            orb galben de săritură (cerculeț hașurat / plin)
   //  pad     {x1,x2}                            pad galben de săritură (liniuța groasă de pe podea)
   //  portal  {x1,x2,y1,y2,mode}                 golul prin care intri (trecere în alt mod)
@@ -90,10 +86,8 @@
     { id: 'i2_mBody', img: 'img2', kind: 'block', x1: 466, x2: 837, y1: 466, y2: 788, note: 'MONSTRUL — rama pătrată (bloc solid; fața e desenată pe el)' },
     { id: 'i2_mTop', img: 'img2', kind: 'spikes', dir: 'up', x1: 466, x2: 837, basePy: 466, tipPy: 409, count: 11, note: 'Monstrul — țepii de deasupra' },
     { id: 'i2_mBottom', img: 'img2', kind: 'spikes', dir: 'down', x1: 466, x2: 837, basePy: 788, tipPy: 838, count: 11, note: 'Monstrul — țepii de dedesubt' },
-    { id: 'i2_mLeft', img: 'img2', kind: 'line', fill: 'none', note: 'Monstrul — țepii din stânga (îndreptați spre stânga): motorul nu are țepi orizontali, rămân desen; peretele monstrului omoară oricum',
-      points: zigzagV(466, 412, 470, 785, 7) },
-    { id: 'i2_mRight', img: 'img2', kind: 'line', fill: 'none', note: 'Monstrul — țepii din dreapta (îndreptați spre dreapta): desen (motorul nu are țepi orizontali)',
-      points: zigzagV(837, 887, 470, 785, 7) },
+    { id: 'i2_mLeft', img: 'img2', kind: 'spikes', dir: 'left', y1: 470, y2: 785, basePx: 466, tipPx: 412, count: 7, note: 'Monstrul — țepii din stânga (îndreptați spre stânga)' },
+    { id: 'i2_mRight', img: 'img2', kind: 'spikes', dir: 'right', y1: 470, y2: 785, basePx: 837, tipPx: 887, count: 7, note: 'Monstrul — țepii din dreapta (îndreptați spre dreapta)' },
     { id: 'i2_mEyeL', img: 'img2', kind: 'line', fill: 'none', note: 'Monstrul — ochiul stâng (decor)', points: [[509,559],[598,559],[598,649],[509,649],[509,559]] },
     { id: 'i2_mEyeR', img: 'img2', kind: 'line', fill: 'none', note: 'Monstrul — ochiul drept (decor)', points: [[698,570],[784,570],[784,649],[698,649],[698,570]] },
     { id: 'i2_mTeeth', img: 'img2', kind: 'line', fill: 'none', note: 'Monstrul — dinții (decor)',

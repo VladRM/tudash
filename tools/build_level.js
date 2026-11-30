@@ -4,9 +4,11 @@
 // Pașii:
 //  1) conversia fidelă: fiecare obiect din transcriere -> blocuri de joc (toBlocks), cu poziții
 //     aliniate la o grilă de 0.5 bloc; grupurile de țepi devin celule de 1 bloc (round(lățime));
-//     țepii se lipesc de suprafața pe care stau / de care atârnă; pe foile navă (images[].mode = 'ship')
-//     obiectele de lângă tavan se lipesc de shipBounds.ceiling.
-//  2) modificările de jucabilitate (mods.js → MODS) — fiecare obiect schimbat primește `mod` (RO) și `orig`.
+//     țepii se lipesc de suprafața pe care stau / de care atârnă (țepii laterali, dir 'left' / 'right', de
+//     peretele blocului de lângă ei); pe foile navă (images[].mode = 'ship') obiectele de lângă tavan se
+//     lipesc de shipBounds.ceiling.
+//  2) modificările de jucabilitate (mods.js → MODS) — fiecare obiect schimbat primește `mod` (RO) și `orig`;
+//     obiectele adăugate (nedesenate, ex. portalurile spre val) vin din intrările MODS cu `add`.
 //  3) finishX = marginea din dreapta a portalului {mode:'finish'} din transcriere (sau opțiunea finishX din mods.js).
 //
 // Nimic din acest fișier nu e specific unui nivel: tot ce ține de un nivel e în levels/<slug>/.
@@ -62,7 +64,28 @@ function build(T, opts) {
   }
   // 2) țepi, orburi, pad-uri, decor
   for (const o of T.objects) {
-    if (o.kind === 'spikes') {
+    if (o.kind === 'spikes' && (o.dir === 'left' || o.dir === 'right')) {
+      // țepi laterali: șirul e vertical (y1..y2 în px), baza pe peretele de la basePx, vârfurile la tipPx
+      const a = conv(o.img, o.basePx, Math.max(o.y1, o.y2)), c = conv(o.img, o.tipPx, Math.min(o.y1, o.y2));
+      const span = c.y - a.y, cy = (a.y + c.y) / 2;
+      const small = Math.abs(c.x - a.x) < 0.6;
+      const sw = small ? 0.5 : 1;
+      // peretele: fața stângă (țepi spre stânga) / dreaptă (spre dreapta) a unui bloc de lângă bază
+      const wall = blocks.find((b) => Math.abs((o.dir === 'left' ? b.x : b.x + b.w) - a.x) < 0.6 && b.y < cy && cy < b.y + b.h);
+      let n = Math.max(1, Math.round(span));
+      let y0 = r05(cy - n / 2);
+      let base = r05(a.x);
+      if (wall) {
+        base = o.dir === 'left' ? wall.x : wall.x + wall.w;
+        n = Math.max(1, Math.min(n, Math.floor(wall.h)));   // nu mai lung decât peretele
+        y0 = Math.min(wall.y + wall.h - n, Math.max(wall.y, r05(cy - n / 2)));
+      }
+      for (let i = 0; i < n; i++) {
+        const ob = { id: n === 1 ? o.id : `${o.id}_${i + 1}`, type: 'spike', x: o.dir === 'left' ? base - sw : base, y: y0 + i, dir: o.dir, src: o.id };
+        if (small) ob.small = true;
+        out.push(ob);
+      }
+    } else if (o.kind === 'spikes') {
       const a = conv(o.img, o.x1, o.basePy), c = conv(o.img, o.x2, o.tipPy);
       const span = c.x - a.x, cx = (a.x + c.x) / 2;
       const small = Math.abs(c.y - a.y) < 0.6;
@@ -130,14 +153,23 @@ function build(T, opts) {
     nb.orig = orig;
     objects.push(nb);
   }
+  // obiectele adăugate (nu sunt în desen): intrările MODS cu `add` = obiectul de joc (fără id), cheia = id-ul lui
+  for (const [k, m] of Object.entries(MODS)) {
+    if (!m.add) continue;
+    if (out.some((o) => o.id === k)) throw new Error('MODS: obiectul adăugat ' + k + ' are id-ul unui obiect din desen');
+    if (!m.mod) throw new Error('MODS: obiectul adăugat ' + k + ' n-are `mod` (explicația)');
+    objects.push(Object.assign({ id: k }, m.add, { src: null, mod: m.mod }));
+    used.add(k);
+  }
   for (const k of Object.keys(MODS)) if (!used.has(k)) throw new Error('MODS: cheie nefolosită ' + k);
   // un țep care (după conversie / modificări) ar sta în interiorul unui bloc nu are sens: îl scoatem
   const solid = objects.filter((o) => o.type === 'block');
   for (let i = objects.length - 1; i >= 0; i--) {
     const ob = objects[i];
     if (ob.type !== 'spike') continue;
-    const sh = ob.small ? 0.5 : 1;
-    const b = solid.find((b) => b.x < ob.x + 1 && ob.x < b.x + b.w && b.y < ob.y + sh && ob.y < b.y + b.h);
+    const side = ob.dir === 'left' || ob.dir === 'right';
+    const sw = side && ob.small ? 0.5 : 1, sh = !side && ob.small ? 0.5 : 1;
+    const b = solid.find((b) => b.x < ob.x + sw && ob.x < b.x + b.w && b.y < ob.y + sh && ob.y < b.y + b.h);
     if (b) { removed.push({ src: ob.src, id: ob.id, reason: `Conversie: ar fi stat în interiorul blocului ${b.id}.` }); objects.splice(i, 1); }
   }
 

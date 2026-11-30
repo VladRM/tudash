@@ -12,12 +12,12 @@
 //
 // Coordonate: unitate = 1 bloc, y în SUS, podeaua y = 0. (x, y) al jucătorului = colțul stânga-jos
 // al celulei lui de 1×1. Cub: hitbox exterior = celula. Navă: hitbox exterior 0.9×0.6, centrat
-// orizontal în celulă și lipit de baza ei.
+// orizontal în celulă și lipit de baza ei. Val: hitbox 0.4×0.4, centrat în celulă (fără hitbox interior).
 //
 // Câmpurile stării:
 //   step      numărul de pași făcuți (x este o funcție deterministă de step)
 //   x, y, vy  poziția (colțul stânga-jos) și viteza verticală (blocuri/s)
-//   mode      'cube' | 'ship'
+//   mode      'cube' | 'ship' | 'wave'
 //   grounded  sprijinit pe ceva (podea / bloc) la sfârșitul pasului
 //   holding   butonul era ținut la pasul ăsta (pentru a detecta apăsări noi)
 //   buffer    apăsare începută în aer, încă nefolosită de un orb (buffer de click, ca în GD)
@@ -49,26 +49,42 @@
     SHIP_ACC: 42,           // ținut: +42 b/s², eliberat: −42 b/s²
     SHIP_VMAX_UP: 8,
     SHIP_VMAX_DOWN: 9.5,
+    // val (wave): urcă / coboară în diagonală la 45° (|vy| = SPEED), fără accelerație
+    WAVE_SIZE: 0.4,         // hitbox-ul 0.4×0.4, centrat în celula 1×1 (x+0.3..x+0.7, y+0.3..y+0.7)
   };
+  const WAVE_OFF = (1 - CONST.WAVE_SIZE) / 2;   // 0.3: marginea hitbox-ului valului în celulă
 
   // ───────────── hitbox-uri ─────────────
   // Hitbox exterior [x0, x1, y0, y1] pentru o stare (x, y, mode).
   function hitbox(s) {
+    if (s.mode === 'wave') return [s.x + WAVE_OFF, s.x + 1 - WAVE_OFF, s.y + WAVE_OFF, s.y + 1 - WAVE_OFF];
     if (s.mode === 'ship') {
       const m = (1 - CONST.SHIP_W) / 2;
       return [s.x + m, s.x + 1 - m, s.y, s.y + CONST.SHIP_H];
     }
     return [s.x, s.x + CONST.CUBE_W, s.y, s.y + CONST.CUBE_H];
   }
-  // Hitbox interior (0.3×0.3, centrat în hitbox-ul exterior).
+  // Hitbox interior (0.3×0.3, centrat în hitbox-ul exterior). Valul n-are hitbox interior: întoarce tot
+  // hitbox-ul lui (orice atingere laterală a unui bloc îl omoară).
   function innerHitbox(s) {
+    if (s.mode === 'wave') return hitbox(s);
     const h = CONST.INNER / 2;
     const cy = s.mode === 'ship' ? s.y + CONST.SHIP_H / 2 : s.y + CONST.CUBE_H / 2;
     const cx = s.x + 0.5;
     return [cx - h, cx + h, cy - h, cy + h];
   }
-  // Hitbox-ul mortal al unui țep (vezi SPEC).
+  // Hitbox-ul mortal al unui țep (vezi SPEC). Țepii laterali (dir 'left' / 'right') = hitbox-ul țepului
+  // în sus rotit cu 90° în celulă (lățime 0.4 pe direcția vârfului, 0.2 pe cealaltă); `small` lateral =
+  // celula 0.5 (lățime) × 1, lipită de peretele de care stă (x = marginea stângă a celulei de 0.5).
   function spikeHitbox(o) {
+    if (o.dir === 'left' || o.dir === 'right') {
+      if (o.small) {
+        return o.dir === 'right'
+          ? [o.x + 0.1, o.x + 0.35, o.y + 0.4, o.y + 0.6]
+          : [o.x + 0.15, o.x + 0.4, o.y + 0.4, o.y + 0.6];
+      }
+      return [o.x + 0.3, o.x + 0.7, o.y + 0.4, o.y + 0.6];
+    }
     if (o.small) {
       return o.dir === 'down'
         ? [o.x + 0.4, o.x + 0.6, o.y + 0.15, o.y + 0.4]
@@ -161,6 +177,7 @@
 
     const near = sim.near(n.x);
     if (s.mode === 'ship') shipMove(sim, near, s, n, input);
+    else if (s.mode === 'wave') waveMove(sim, near, s, n, input);
     else cubeMove(sim, near, s, n, input, press);
     if (n.dead) { n.ev = 'dead'; return n; }
 
@@ -171,7 +188,7 @@
     }
     // portaluri
     for (const o of near.portals) {
-      if (o.mode !== n.mode && (o.mode === 'ship' || o.mode === 'cube') && overlap(hb, o.box)) {
+      if (o.mode !== n.mode && (o.mode === 'ship' || o.mode === 'cube' || o.mode === 'wave') && overlap(hb, o.box)) {
         n.mode = o.mode; n.vy = 0; n.grounded = false; n.buffer = false;
         n.ev = 'portal:' + o.mode;
         break;
@@ -251,6 +268,32 @@
     const ib = innerHitbox(n);
     for (const o of near.solids) {
       if (overlap(ib, o.box)) { n.dead = true; return; }
+    }
+  }
+
+  // Valul: ținut = urcă la 45° (vy = +SPEED), eliberat = coboară la 45° (vy = −SPEED). Podeaua / tavanul
+  // navei (shipBounds) îl opresc: alunecă pe ele (vy = 0). Blocuri: alunecă pe fața de sus / de jos dacă la
+  // pasul anterior hitbox-ul era deasupra / dedesubt (cu toleranța LAND_TOL, ca nava); orice altă atingere
+  // a unui bloc (din lateral) = moarte. Valul n-are hitbox interior.
+  function waveMove(sim, near, s, n, input) {
+    n.vy = input ? CONST.SPEED : -CONST.SPEED;
+    n.y = s.y + n.vy * CONST.DT;
+    n.grounded = false;
+    const lo = WAVE_OFF, hi = 1 - WAVE_OFF;   // marginile hitbox-ului față de y
+    if (n.y + lo <= sim.shipFloor) { n.y = sim.shipFloor - lo; n.vy = 0; n.grounded = true; }
+    if (n.y + hi >= sim.shipCeiling) { n.y = sim.shipCeiling - hi; n.vy = 0; }
+    let hb = hitbox(n);
+    for (const o of near.solids) {
+      if (!overlap(hb, o.box)) continue;
+      const top = o.box[3], bottom = o.box[2];
+      if (s.y + lo >= top - CONST.LAND_TOL && n.vy <= 0) {
+        n.y = top - lo; n.vy = 0; n.grounded = true; hb = hitbox(n);
+      } else if (s.y + hi <= bottom + CONST.LAND_TOL && n.vy >= 0) {
+        n.y = bottom - hi; n.vy = 0; hb = hitbox(n);
+      }
+    }
+    for (const o of near.solids) {
+      if (overlap(hb, o.box)) { n.dead = true; return; }
     }
   }
 

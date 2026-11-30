@@ -20,6 +20,8 @@
 //     apăsarea astfel încât să producă același eveniment și nivelul să rămână terminabil), apoi apăsarea se
 //     mută în mijlocul ferestrei.
 //  5) Secțiunea navă: culoarul vertical liber de-a lungul traseului, pe obstacole, și pantele necesare.
+//  6) Secțiunea val: culoarul liber (ca la navă, pentru hitbox-ul 0.4×0.4) și fereastra fiecărei schimbări
+//     de direcție (cât de devreme / târziu poate fi făcută astfel încât nivelul să rămână terminabil).
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -33,6 +35,13 @@ const K = 4;                      // pași pe decizie (240 Hz / 4 = 60 Hz)
 const MS = 1000 / C.FPS;
 const SHIP_ROOM_TARGET = 1.8;     // culoar liber minim dorit (blocuri), cu tot cu înălțimea navei scăzută
 const WINDOW_TARGET = 80;         // ms
+// val: fiecare schimbare de direcție (apăsare / eliberare) trebuie să aibă o fereastră ≥ 80 ms (ca la cub),
+// iar culoarul liber pentru hitbox-ul valului (0.4) ≥ 1.2 blocuri (deschiderea dintre țepi ≥ 1.6 = 4 × hitbox-ul)
+const WAVE_WINDOW_TARGET = 80;    // ms
+const WAVE_ROOM_TARGET = 1.2;     // blocuri
+const WAVE_COMFORT = 0.6;         // drumul ales: penalizăm trecerile la < 0.6 blocuri de obstacole...
+const WAVE_TURN_COST = 1.5;       // ... și fiecare schimbare de direcție (un drum fără „tremurat”)
+const WAVE_OFF = (1 - C.WAVE_SIZE) / 2;
 
 // analyze(LEVEL, opts) — toată analiza. opts (pentru reglaje pe bucăți):
 //   until: x   consideră câștigat când x ≥ valoarea dată
@@ -59,6 +68,13 @@ function analyze(LEVEL, opts = {}) {
   // `used` nu mai contează și o scoatem din cheie (altfel combinațiile de orburi opționale înmulțesc stările navei)
   const shipForgetsUsed = !LEVEL.objects.some((o) => o.type === 'portal' && o.mode === 'cube');
   function key(s) {
+    if (s.mode === 'wave') {
+      // val: vy e dat de buton, iar `grounded` nu influențează pasul următor => cheia = (y, buton ținut, orburi);
+      // câmpul de viteză are o valoare pe care nava (|qv| ≤ ~60) și cubul (|qv| ≤ 520) n-o ating niciodată
+      let k = Math.round(s.y * 200) * 4096 + (1500 + 2048);
+      k = k * 16 + (8 | (s.holding ? 2 : 0));
+      return k * Math.pow(2, nAct) + (shipForgetsUsed ? 0 : s.used);
+    }
     const ship = s.mode === 'ship';
     const qy = ship ? Math.round(s.y * 25) : Math.round(s.y * 200);
     const qv = ship ? Math.round(s.vy / 0.175) : Math.round(s.vy * 20);   // navă: vy se schimbă exact cu 0.175 pe pas
@@ -132,20 +148,25 @@ function analyze(LEVEL, opts = {}) {
 
   const obstacles = [];
   for (const o of LEVEL.objects) {
-    if (o.type === 'block') obstacles.push({ id: o.id, src: o.src, kind: 'bloc', box: [o.x, o.x + o.w, o.y, o.y + o.h] });
-    if (o.type === 'spike') obstacles.push({ id: o.id, src: o.src, kind: 'țep', box: P.spikeHitbox(o) });
+    if (o.type === 'block') obstacles.push({ id: o.id, src: o.src || o.id, kind: 'bloc', box: [o.x, o.x + o.w, o.y, o.y + o.h] });
+    if (o.type === 'spike') obstacles.push({ id: o.id, src: o.src || o.id, kind: 'țep', box: P.spikeHitbox(o) });
   }
   // culoarul în care se află nava (fundul ei poate sta între lo și hi); room = hi − lo
-  function corridor(x, y, widen = 0) {
-    const m = (1 - C.SHIP_W) / 2, fx0 = x + m - widen, fx1 = x + 1 - m + widen;
-    let lo = LEVEL.shipBounds.floor, hi = LEVEL.shipBounds.ceiling - C.SHIP_H;
+  // mode 'wave': același lucru pentru hitbox-ul valului (0.4×0.4, centrat în celulă); lo / hi sunt tot
+  // valori ale lui y (colțul celulei), deci room = deschiderea dintre obstacole − 0.4
+  function corridor(x, y, widen = 0, mode = 'ship') {
+    const wave = mode === 'wave';
+    const m = wave ? WAVE_OFF : (1 - C.SHIP_W) / 2, fx0 = x + m - widen, fx1 = x + 1 - m + widen;
+    const y0 = wave ? WAVE_OFF : 0, H = wave ? C.WAVE_SIZE : C.SHIP_H;   // hitbox-ul: y + y0 … y + y0 + H
+    let lo = LEVEL.shipBounds.floor - y0, hi = LEVEL.shipBounds.ceiling - H - y0;
     let loO = { id: 'podea', src: 'podea', kind: 'podea' }, hiO = { id: 'tavan', src: 'tavan', kind: 'tavan' };
+    const by = y + y0;
     for (const o of obstacles) {
       const b = o.box;
       if (b[1] <= fx0 || b[0] >= fx1) continue;
       const mid = (b[2] + b[3]) / 2;
-      if (b[3] <= y + 1e-6 || (b[2] < y + 1e-6 && mid < y + C.SHIP_H / 2)) { if (b[3] > lo) { lo = b[3]; loO = o; } }
-      else if (b[2] - C.SHIP_H < hi) { hi = b[2] - C.SHIP_H; hiO = o; }
+      if (b[3] <= by + 1e-6 || (b[2] < by + 1e-6 && mid < by + H / 2)) { if (b[3] - y0 > lo) { lo = b[3] - y0; loO = o; } }
+      else if (b[2] - H - y0 < hi) { hi = b[2] - H - y0; hiO = o; }
     }
     return { lo, hi, room: hi - lo, loO, hiO };
   }
@@ -154,12 +175,20 @@ function analyze(LEVEL, opts = {}) {
   // ───────────── 2b) costul de confort (doar pentru alegerea unui drum frumos, nu pentru dovadă) ─────────────
   // Navă: penalizăm apropierea (< 1.2 blocuri) de țepi / blocuri și vitezele verticale mari. Cub: 0.
   function nodeCost(s) {
+    if (s.mode === 'wave') {
+      const c = corridor(s.x, s.y, 0.18, 'wave');
+      const d = Math.min(c.hi - s.y, s.y - c.lo);
+      const p = Math.max(0, WAVE_COMFORT - d);
+      return p * p * 4 + (d < 0 ? 20 : 0);
+    }
     if (s.mode !== 'ship') return 0;
     const c = corridor(s.x, s.y, 0.18);   // lărgit cu drumul făcut până la următoarea decizie
     const d = Math.min(c.hi - s.y, s.y - c.lo);
     const p = Math.max(0, 1.2 - d);
     return p * p + 0.002 * s.vy * s.vy + (d < 0 ? 20 : 0);   // d < 0: hitbox-ul exterior „taie” colțul unui bloc (permis, dar urât)
   }
+  // costul unei decizii: val = schimbarea direcției (butonul diferit de cel ținut până acum); altfel 0
+  const edgeCost = (s, b) => (s.mode === 'wave' && b !== s.holding ? WAVE_TURN_COST : 0);
   for (let L = layers.length - 1; L >= 0; L--) {
     const ly = layers[L], nx = layers[L + 1];
     ly.cost = new Float64Array(ly.nodes.length).fill(Infinity);
@@ -168,8 +197,9 @@ function analyze(LEVEL, opts = {}) {
       let best = Infinity;
       for (let b = 0; b < 2; b++) {
         const c = ly.ch[i * 2 + b];
-        if (c === -2) best = 0;
-        else if (c >= 0 && nx && nx.win[c]) best = Math.min(best, nx.cost[c]);
+        const e = edgeCost(ly.nodes[i], b === 1);
+        if (c === -2) best = Math.min(best, e);
+        else if (c >= 0 && nx && nx.win[c]) best = Math.min(best, nx.cost[c] + e);
       }
       ly.cost[i] = nodeCost(ly.nodes[i]) + best;
     }
@@ -229,7 +259,7 @@ function analyze(LEVEL, opts = {}) {
       if (opts.length === 2 && !opts[0].s2.won && !opts[1].s2.won) {
         // dintre două variante câștigătoare o alegem pe cea cu costul de „confort” mai mic (navă: departe de
         // obstacole, zbor lin); la egalitate (cub) — fără apăsare
-        const c0 = costOf(opts[0].s2), c1 = costOf(opts[1].s2);
+        const c0 = costOf(opts[0].s2) + edgeCost(s, opts[0].b), c1 = costOf(opts[1].s2) + edgeCost(s, opts[1].b);
         if (c1 < c0 - 1e-9) opts = [opts[1], opts[0]];
       }
       if (!opts.length) {
@@ -368,31 +398,82 @@ function analyze(LEVEL, opts = {}) {
   for (const s of states) if (s && s.mode === 'ship' && !s.won) shipSamples.push({ s, c: corridor(s.x, s.y) });
 
   // pe segmente continue cu aceeași pereche de obstacole (sus / jos)
-  const pairList = [];
-  for (const { s, c } of shipSamples) {
-    const hazard = c.loO.kind === 'țep' || c.hiO.kind === 'țep';
-    let p = pairList[pairList.length - 1];
-    if (!p || p.above !== c.hiO.src || p.below !== c.loO.src) {
-      p = { above: c.hiO.src, below: c.loO.src, minRoom: Infinity, x: 0, hazard, minDistUp: Infinity, minDistDown: Infinity, x0: s.x, x1: s.x };
-      pairList.push(p);
+  function pairsOf(samples, mode) {
+    const list = [];
+    let prevStep = -2;
+    for (const { s, c } of samples) {
+      const hazard = c.loO.kind === 'țep' || c.hiO.kind === 'țep';
+      let p = list[list.length - 1];
+      if (!p || p.above !== c.hiO.src || p.below !== c.loO.src || s.step !== prevStep + 1) {
+        p = { mode, above: c.hiO.src, below: c.loO.src, minRoom: Infinity, x: 0, hazard, minDistUp: Infinity, minDistDown: Infinity, x0: s.x, x1: s.x };
+        list.push(p);
+      }
+      prevStep = s.step;
+      if (c.room < p.minRoom) { p.minRoom = c.room; p.x = s.x; p.lo = c.lo; p.hi = c.hi; }
+      p.minDistUp = Math.min(p.minDistUp, c.hi - s.y);
+      p.minDistDown = Math.min(p.minDistDown, s.y - c.lo);
+      p.x1 = s.x;
     }
-    if (c.room < p.minRoom) { p.minRoom = c.room; p.x = s.x; p.lo = c.lo; p.hi = c.hi; }
-    p.minDistUp = Math.min(p.minDistUp, c.hi - s.y);
-    p.minDistDown = Math.min(p.minDistDown, s.y - c.lo);
-    p.x1 = s.x;
+    return list;
   }
+  const pairList = pairsOf(shipSamples, 'ship');
   const hazardPairs = pairList.filter((p) => p.hazard);
   const shipMinClearance = Math.min(...hazardPairs.map((p) => p.minRoom));
   const shipMinClearanceAll = Math.min(...pairList.map((p) => p.minRoom));
   const shipMinDist = Math.min(...shipSamples.map(({ s, c }) => Math.min(c.hi - s.y, s.y - c.lo)));
 
-  // zonele cerute în desen (pentru raport)
+  // ───────────── 6) secțiunea val ─────────────
+  const waveSamples = [];
+  for (const s of states) if (s && s.mode === 'wave' && !s.won) waveSamples.push({ s, c: corridor(s.x, s.y, 0, 'wave') });
+  const wavePairs = pairsOf(waveSamples, 'wave');
+  const waveHazardPairs = wavePairs.filter((p) => p.hazard);
+  const minOr = (a, d) => (a.length ? Math.min(...a) : d);
+  const waveMinClearance = minOr(waveHazardPairs.map((p) => p.minRoom), null);
+  const waveMinClearanceAll = minOr(wavePairs.map((p) => p.minRoom), null);
+  const waveMinDist = minOr(waveSamples.map(({ s, c }) => Math.min(c.hi - s.y, s.y - c.lo)), null);
+  // fereastra fiecărei schimbări de direcție a valului: schimbarea de la pasul t mutată cu d pași (celelalte
+  // rămân pe loc) e validă dacă valul nu moare până la următoarea graniță de decizie și de acolo nivelul se
+  // mai poate termina (schimbările următoare se pot adapta — la fel ca ferestrele apăsărilor din cub)
+  const base0 = layers[0].nodes[0].step;
+  function waveShiftOk(t, d, prev, next) {
+    const nt = t + d;
+    if (nt <= prev || nt >= next) return false;
+    const a = Math.min(t, nt), b = Math.max(t, nt);
+    const end = base0 + Math.ceil((b + 1 - base0) / K) * K;
+    let s = states[a];
+    for (let u = a; u < end; u++) {
+      const inU = u >= nt && u < t ? inp[t] : u >= t && u < nt ? inp[t - 1] : !!inp[u];
+      s = P.step(sim, s, inU);
+      if (s.dead) return false;
+      if (s.won) return true;
+    }
+    return isWinning(s);
+  }
+  const toggles = [];
+  for (let t = base0 + 1; t < inp.length; t++) if (inp[t] !== inp[t - 1]) toggles.push(t);
+  const waveTurns = [];
+  toggles.forEach((t, i) => {
+    if (!states[t] || states[t].mode !== 'wave') return;
+    const prev = i ? toggles[i - 1] : base0, next = i + 1 < toggles.length ? toggles[i + 1] : Infinity;
+    const CAP = 120;
+    let lo = 0, hi = 0;
+    while (lo > -CAP && waveShiftOk(t, lo - 1, prev, next)) lo--;
+    while (hi < CAP && waveShiftOk(t, hi + 1, prev, next)) hi++;
+    waveTurns.push({ t, x: states[t].x, y: states[t].y, up: inp[t], lo, hi, windowMs: Math.round((hi - lo + 1) * MS),
+      gapMs: i ? Math.round((t - toggles[i - 1]) * MS) : null, capped: lo <= -CAP || hi >= CAP });
+  });
+  const waveMinWindowMs = minOr(waveTurns.map((w) => w.windowMs), null);
+  // cel mai scurt timp între două schimbări de direcție consecutive (din val)
+  const waveMinTurnGapMs = minOr(waveTurns.filter((w, i) => i && w.gapMs != null).map((w) => w.gapMs), null);
+
+  // zonele cerute în desen (pentru raport) — perechile din navă și din val
   const ZONES = opts.zones || [];
+  const allPairs = pairList.concat(wavePairs);
   const zoneReport = ZONES.map(([name, srcs]) => {
-    const ps = pairList.filter((p) => srcs.includes(p.above) || srcs.includes(p.below));
+    const ps = allPairs.filter((p) => srcs.includes(p.above) || srcs.includes(p.below));
     if (!ps.length) return { name, minRoom: null };
     const m = ps.reduce((a, b) => (b.minRoom < a.minRoom ? b : a));
-    return { name, minRoom: m.minRoom, x: m.x, above: m.above, below: m.below, minDist: Math.min(...ps.map((p) => Math.min(p.minDistUp, p.minDistDown))) };
+    return { name, mode: m.mode, minRoom: m.minRoom, x: m.x, above: m.above, below: m.below, minDist: Math.min(...ps.map((p) => Math.min(p.minDistUp, p.minDistDown))) };
   });
 
   // pantele necesare: dacă cea mai joasă poziție permisă la x2 e peste cea mai înaltă de la x1, nava trebuie
@@ -410,7 +491,8 @@ function analyze(LEVEL, opts = {}) {
   const vyUsedUp = Math.max(...shipSamples.map(({ s }) => s.vy));
   const vyUsedDown = -Math.min(...shipSamples.map(({ s }) => s.vy));
   return { completable: true, LEVEL, sim, SWEEP, t0, inp, states, windows, eventOf, holdsOf, shipSamples, pairList, hazardPairs,
-    shipMinClearance, shipMinClearanceAll, shipMinDist, zoneReport, needUp, needDown, vyUsedUp, vyUsedDown };
+    shipMinClearance, shipMinClearanceAll, shipMinDist, zoneReport, needUp, needDown, vyUsedUp, vyUsedDown,
+    waveSamples, wavePairs, waveHazardPairs, waveMinClearance, waveMinClearanceAll, waveMinDist, waveTurns, waveMinWindowMs, waveMinTurnGapMs };
 }
 
 function main() {
@@ -448,7 +530,8 @@ if (!A.completable) {
   return false;
 }
 const { SWEEP, t0, inp, states, windows, eventOf, holdsOf, pairList, hazardPairs, shipMinClearance, shipMinClearanceAll,
-  shipMinDist, zoneReport, needUp, needDown, vyUsedUp, vyUsedDown } = A;
+  shipMinDist, zoneReport, needUp, needDown, vyUsedUp, vyUsedDown,
+  waveSamples, wavePairs, waveHazardPairs, waveMinClearance, waveMinClearanceAll, waveMinDist, waveTurns, waveMinWindowMs, waveMinTurnGapMs } = A;
 // ───────────── SOLUTION ─────────────
 const r2 = (v) => Math.round(v * 100) / 100;
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -498,18 +581,33 @@ const SOLUTION = {
     shipMinClearance: r2(shipMinClearance),
     shipMinClearanceAll: r2(shipMinClearanceAll),
     shipMinDistanceFromTrace: r2(shipMinDist),
-    shipZones: zoneReport.map((z) => ({ name: z.name, minClearance: z.minRoom == null ? null : r2(z.minRoom), x: z.x == null ? null : r2(z.x), above: z.above, below: z.below, minDistanceFromTrace: z.minDist == null ? null : r2(z.minDist) })),
+    shipZones: zoneReport.map((z) => ({ name: z.name, mode: z.mode, minClearance: z.minRoom == null ? null : r2(z.minRoom), x: z.x == null ? null : r2(z.x), above: z.above, below: z.below, minDistanceFromTrace: z.minDist == null ? null : r2(z.minDist) })),
     shipGaps: hazardPairs.slice().sort((a, b) => a.minRoom - b.minRoom).slice(0, 10).map((p) => ({ x: r2(p.x), above: p.above, below: p.below, clearance: r2(p.minRoom) })),
     shipSlopes: {
       requiredClimb: r2(needUp.v), climbLimit: C.SHIP_VMAX_UP, climbAt: [r2(needUp.x0 || 0), r2(needUp.x1 || 0)],
       requiredDive: r2(needDown.v), diveLimit: C.SHIP_VMAX_DOWN, diveAt: [r2(needDown.x0 || 0), r2(needDown.x1 || 0)],
       usedClimb: r2(vyUsedUp), usedDive: r2(vyUsedDown),
     },
+    ...(waveSamples.length ? {
+      waveTurns: waveTurns.length,
+      waveMinWindowMs,
+      waveMinTurnGapMs,
+      waveTightest: waveTurns.slice().sort((a, b) => a.windowMs - b.windowMs).slice(0, 5).map((w) => ({
+        x: r2(w.x), y: r2(w.y), dir: w.up ? 'sus' : 'jos', windowMs: w.windowMs, windowFromMs: Math.round(w.lo * MS), windowToMs: Math.round(w.hi * MS) })),
+      waveMinClearance: waveMinClearance == null ? null : r2(waveMinClearance),
+      waveMinClearanceAll: r2(waveMinClearanceAll),
+      waveMinDistanceFromTrace: r2(waveMinDist),
+      waveGaps: waveHazardPairs.slice().sort((a, b) => a.minRoom - b.minRoom).slice(0, 10).map((p) => ({ x: r2(p.x), above: p.above, below: p.below, clearance: r2(p.minRoom) })),
+    } : {}),
     notes: [
       'Soluția e găsită prin baleierea tuturor stărilor accesibile (decizii la 60 Hz) și re-simulată exact la 240 Hz.',
       'windowMs = cât de larg e intervalul în care poate ÎNCEPE apăsarea (la 240 Hz) astfel încât să producă același eveniment și nivelul să rămână terminabil. Săritură: o apăsare scurtă de ~83 ms mutată în întregime. Orb: apăsarea poate începe oricât de devreme (ținută până la orb, ca în GD), cu aceeași eliberare.',
       'shipMinClearance = cel mai mic culoar vertical liber (în blocuri) din dreptul traseului, între hitbox-urile țepilor / blocurilor, minus înălțimea navei (0.6); se iau în calcul locurile în care cel puțin o margine e un țep.',
       'shipSlopes.requiredClimb/Dive = viteza verticală minimă impusă de geometrie (b/s), comparată cu limitele navei.',
+      ...(waveSamples.length ? [
+        'Val: waveMinWindowMs = cea mai mică fereastră a unei schimbări de direcție (cât de devreme … târziu poate fi făcută, celelalte rămânând pe loc, astfel încât nivelul să rămână terminabil); waveMinTurnGapMs = cel mai scurt timp dintre două schimbări consecutive din traseu.',
+        'Val: waveMinClearance = cel mai mic culoar vertical liber din dreptul traseului (deschiderea dintre hitbox-uri minus 0.4, latura hitbox-ului valului), acolo unde cel puțin o margine e un țep.',
+      ] : []),
     ],
   },
 };
@@ -533,13 +631,26 @@ console.log(`Fereastra minimă: ${minWindowMs} ms (țintă ≥ ${WINDOW_TARGET} 
 console.log('\nSecțiunea navă — culoarul liber (fundul navei poate sta într-un interval de atâtea blocuri) pe zone:');
 for (const z of zoneReport) {
   if (z.minRoom == null) { console.log(`   ${pad(z.name, 52)} —`); continue; }
-  const ok = z.minRoom >= SHIP_ROOM_TARGET - 0.05 ? '  ' : '⚠ ';
-  console.log(`${ok} ${pad(z.name, 52)} culoar ${z.minRoom.toFixed(2)} la x=${z.x.toFixed(1)} (${z.above} / ${z.below}), traseul trece la ≥ ${z.minDist.toFixed(2)} de margini`);
+  const ok = z.minRoom >= (z.mode === 'wave' ? WAVE_ROOM_TARGET : SHIP_ROOM_TARGET) - 0.05 ? '  ' : '⚠ ';
+  console.log(`${ok} ${pad(z.name, 52)} ${z.mode === 'wave' ? '(val) ' : ''}culoar ${z.minRoom.toFixed(2)} la x=${z.x.toFixed(1)} (${z.above} / ${z.below}), traseul trece la ≥ ${z.minDist.toFixed(2)} de margini`);
 }
 console.log('\nToate perechile de obstacole (sus / jos) din dreptul traseului navei:');
 for (const p of pairList) {
   const ok = !p.hazard || p.minRoom >= SHIP_ROOM_TARGET - 0.05 ? '  ' : '⚠ ';
   console.log(`${ok} x ${pad(p.x0.toFixed(1) + '–' + p.x1.toFixed(1), 12)} ${pad(p.above + ' / ' + p.below, 40)} culoar min ${p.minRoom.toFixed(2)}, traseul la ≥ ${Math.min(p.minDistUp, p.minDistDown).toFixed(2)}${p.hazard ? '' : ' (doar blocuri/podea/tavan: se poate aluneca)'}`);
+}
+if (waveSamples.length) {
+  console.log('\nSecțiunea val — schimbările de direcție (fereastra = cât de devreme … târziu poate fi făcută schimbarea):');
+  for (const w of waveTurns) {
+    const ok = w.windowMs >= WAVE_WINDOW_TARGET ? '  ' : '⚠ ';
+    console.log(`${ok}${pad(w.up ? '↗ sus' : '↘ jos', 7)} x=${pad(w.x.toFixed(2), 7)} y=${pad(w.y.toFixed(2), 6)} fereastră ${pad(w.windowMs + ' ms', 8)} (${Math.round(w.lo * MS)} … +${Math.round(w.hi * MS)} ms)${w.gapMs != null ? `, la ${w.gapMs} ms după precedenta` : ''}${w.capped ? ' (plafonat)' : ''}`);
+  }
+  console.log('Perechile de obstacole (sus / jos) din dreptul traseului valului:');
+  for (const p of wavePairs) {
+    const ok = !p.hazard || p.minRoom >= WAVE_ROOM_TARGET - 0.05 ? '  ' : '⚠ ';
+    console.log(`${ok} x ${pad(p.x0.toFixed(1) + '–' + p.x1.toFixed(1), 12)} ${pad(p.above + ' / ' + p.below, 40)} culoar min ${p.minRoom.toFixed(2)}, traseul la ≥ ${Math.min(p.minDistUp, p.minDistDown).toFixed(2)}${p.hazard ? '' : ' (doar blocuri/podea/tavan)'}`);
+  }
+  console.log(`Val: ${waveTurns.length} schimbări de direcție, fereastra minimă ${waveMinWindowMs} ms (țintă ≥ ${WAVE_WINDOW_TARGET} ms), cel mai scurt timp între două schimbări ${waveMinTurnGapMs} ms; culoar min (cu țepi) ${waveMinClearance == null ? '—' : waveMinClearance.toFixed(2)} blocuri (țintă ≥ ${WAVE_ROOM_TARGET}), cu tot cu blocurile ${waveMinClearanceAll.toFixed(2)}; traseul trece la min ${waveMinDist.toFixed(2)} de un obstacol`);
 }
 console.log(`\nshipMinClearance (cu țepi): ${shipMinClearance.toFixed(2)} blocuri (țintă ≥ ${SHIP_ROOM_TARGET}); cu tot cu culoarele dintre blocuri: ${shipMinClearanceAll.toFixed(2)}; traseul trece la min ${shipMinDist.toFixed(2)} de un obstacol`);
 console.log(`Pante impuse de geometrie: urcare ${needUp.v.toFixed(2)} b/s (limită ${C.SHIP_VMAX_UP}, x ${(needUp.x0 || 0).toFixed(1)}→${(needUp.x1 || 0).toFixed(1)}), coborâre ${needDown.v.toFixed(2)} b/s (limită ${C.SHIP_VMAX_DOWN}, x ${(needDown.x0 || 0).toFixed(1)}→${(needDown.x1 || 0).toFixed(1)}); traseul folosește max +${vyUsedUp.toFixed(2)} / −${vyUsedDown.toFixed(2)}`);

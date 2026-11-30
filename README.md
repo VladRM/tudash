@@ -42,7 +42,7 @@ selectează direct un nivel (ex. `?level=nivel-3`).
   din secțiunea navă → `levels/<slug>/solution.js` (folosit și de demo-ul automat).
 - `mockup.html?level=<slug>` — vizualizare nestilizată: desenul original suprapus cu nivelul, modificările și
   traseul solverului.
-- `game/` — jocul (buclă, randare, sunet procedural).
+- `game/` — jocul (buclă, randare, sunet procedural); `game/themes.js` = culorile și muzica fiecărui nivel.
 - `docs/SPEC.md` — formatul datelor și regulile fizicii; `docs/desen-in-nivel.md` — ghidul pentru un nivel nou.
 
 După orice schimbare a unui nivel (fără slug, comenzile afișează nivelurile disponibile; `--all` = toate):

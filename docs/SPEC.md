@@ -22,6 +22,8 @@ engine/physics.js                 window.GDPhysics — fizica deterministă (fol
 tools/levels.js                   ajutoare Node comune (căi, index, listarea nivelurilor)
 tools/build_level.js              node tools/build_level.js <slug> | --all -> generează levels/<slug>/level.js
 tools/solve.js                    node tools/solve.js <slug> | --all -> scrie levels/<slug>/solution.js + raport în consolă
+game/themes.js                    window.TUDASH_THEMES — tema fiecărui nivel după slug: culori (suprascriu V din render.js) +
+                                  muzică (date pentru audio.js: bpm, acorduri, arpegiu, tobe); `default` = nivelul 3
 mockup.html                       mock-up-ul nestilizat (?level=<slug>)
 ```
 
@@ -33,13 +35,15 @@ Nivelul existent este **nivelul 3** (slug `nivel-3`, `order: 3`): `drawings/nive
 
 `window.TRANSCRIPTIONS['<slug>']` are câmpurile `slug`, `images[]`, `objects[]` și `toBlocks`. Câmpuri notabile în `images[]`:
 - `src` — calea pozei față de rădăcina proiectului (ex. `'drawings/nivel_3_a.jpeg'`);
-- `mode` — `'cube'` sau `'ship'`. Pe o foaie `'ship'`, obiectele desenate la mai puțin de 0.8 blocuri de tavan se lipesc de `shipBounds.ceiling`.
+- `mode` — `'cube'` sau `'ship'` (o secțiune de val se face cu portaluri adăugate în mods.js, pe o foaie `'ship'`). Pe o foaie `'ship'`, obiectele desenate la mai puțin de 0.8 blocuri de tavan se lipesc de `shipBounds.ceiling`.
 
 Finalul nivelului = marginea din dreapta a obiectului `{ kind: 'portal', mode: 'finish' }` (golul porții finale).
 
+Țepii laterali se transcriu ca `{ kind: 'spikes', dir: 'left' | 'right', y1, y2, basePx, tipPx, count }`: șirul e vertical (`y1..y2` în pixeli), baza stă pe peretele de la `basePx`, vârfurile la `tipPx`. La conversie devin `round(înălțime)` celule de 1 bloc (`small` dacă vârfurile ies < 0.6 blocuri), lipite de fața laterală a blocului de lângă bază și nu mai multe decât încap pe ea.
+
 ### `levels/<slug>/mods.js`
 
-Modul CommonJS (doar pentru unelte) care exportă: `name`, `speed`, `startX`, `shipBounds`, `extraX` (blocuri în plus lăsate înaintea unei foi, per imagine, ex. `{ img2: 2 }`), `mods` (tabelul de modificări, construit în fișier cu ajutorul `mods([...], {...})`), `notes`, `solverZones` (zonele secțiunii navă pentru raportul solverului) și, opțional, `finishX` (suprascrie finalul dedus din transcriere).
+Modul CommonJS (doar pentru unelte) care exportă: `name`, `speed`, `startX`, `shipBounds`, `extraX` (blocuri în plus lăsate înaintea unei foi, per imagine, ex. `{ img2: 2 }`), `mods` (tabelul de modificări, construit în fișier cu ajutorul `mods([...], {...})`; o intrare cu `add: { type, x, y, … }` adaugă un obiect NEdesenat, cu cheia drept id, `src: null` și `mod` obligatoriu — ex. portalurile spre val de la nivelul 1), `notes`, `solverZones` (zonele secțiunii navă pentru raportul solverului) și, opțional, `finishX` (suprascrie finalul dedus din transcriere).
 
 ## Coordonate
 
@@ -68,10 +72,10 @@ Tipuri de obiecte (toate au `id` unic; `src` = id-ul din transcription.js de und
 | type | câmpuri | coliziune |
 |---|---|---|
 | `block` | `x, y, w, h` | solid |
-| `spike` | `x, y, dir: 'up'/'down', small?: true` — ocupă celula `x..x+1`, `y..y+1` (`small` → înălțime 0.5, lipit de bază) | mortal (hitbox mic, vezi fizica) |
+| `spike` | `x, y, dir: 'up'/'down'/'left'/'right', small?: true` — ocupă celula `x..x+1`, `y..y+1` (`small` → înălțime 0.5, lipit de bază; la `left`/`right` → lățime 0.5, `x..x+0.5`). `right` = baza pe marginea stângă a celulei, vârful spre dreapta; `left` = baza pe marginea dreaptă | mortal (hitbox mic, vezi fizica) |
 | `orb` | `x, y` = CENTRUL, `color: 'yellow'` | activare |
 | `pad` | `x, y, w: 1` — stă pe o suprafață la înălțimea `y`, grosime vizuală 0.25 | activare la atingere |
-| `portal` | `x, y, w, h, mode: 'ship'/'cube'` | schimbă modul la atingere |
+| `portal` | `x, y, w, h, mode: 'ship'/'cube'/'wave'` | schimbă modul la atingere |
 | `deco` | `points: [[x,y],...]`, opțional `fill: 'up' \| 'down' \| 'none'` | niciuna (doar desen). `up`/`down` = linie de tavan/deal cu umplere până la marginea ecranului (fără `fill`: după înălțime); `none` = doar contur, desenat peste blocuri (lanțuri, fețe, tufișuri, grile) |
 
 ## Fizica (`engine/physics.js` → `window.GDPhysics`)
@@ -95,18 +99,20 @@ Constante de pornire (asemănătoare GD; pot fi ajustate puțin dacă e nevoie, 
 - **Orb galben**: zonă de activare 1.2×1.2 centrată; se activează când butonul e apăsat (front nou) cât timp hitbox-ul exterior se suprapune cu zona, SAU când butonul e ținut dintr-o apăsare care a început în aer și n-a fost încă folosită (buffer de click, ca în GD). Setează `vy = 19`. Fiecare orb o singură dată.
 - **Pad galben**: la atingere (hitbox exterior suprapus cu `x..x+1`, `y..y+0.25`) setează `vy = 26` (vârf ≈ 3.9 blocuri).
 - **Navă**: hitbox exterior 0.9 lățime × 0.6 înălțime; hitbox interior 0.3×0.3. Ținut = accelerație în sus `+42` b/s², eliberat = `-42` b/s²; `vy` limitat la `[-9.5, +8]`. Podeaua (`shipBounds.floor`) și tavanul (`shipBounds.ceiling`) sunt solide: nava alunecă pe ele (`vy = 0`). La fel nava alunecă pe fața de sus/jos a blocurilor; doar hitbox-ul interior în bloc = moarte. La intrarea în portal: `vy = 0`.
-- **Țepi** (moarte dacă hitbox-ul EXTERIOR al jucătorului se suprapune cu hitbox-ul țepului): țep normal `dir:'up'` în celula `(x,y)`: dreptunghiul `x+0.4..x+0.6`, `y+0.3..y+0.7`; `dir:'down'` oglindit vertical în celulă (aceleași valori, deci tot `y+0.3..y+0.7`). Țep `small`: `x+0.4..x+0.6`, `y+0.1..y+0.35` (up) / `y+0.15..y+0.4` (down, celula `y..y+0.5` lipită de baza de sus — pentru `small` down, `y` este fundul celulei de 0.5).
+- **Val** (`mode: 'wave'`): aceeași viteză orizontală; ținut = urcă la 45° (`vy = +10.386`), eliberat = coboară la 45° (`vy = −10.386`), fără accelerație. Hitbox 0.4×0.4 centrat în celulă (`x+0.3..x+0.7`, `y+0.3..y+0.7`), fără hitbox interior. `shipBounds` îl mărginesc și pe el: alunecă pe podea / tavan (`vy = 0`). Blocuri: alunecă pe fața de sus (doar coborând) / de jos (doar urcând) dacă la pasul anterior hitbox-ul era deasupra / dedesubt (toleranța 0.15, ca la navă); orice altă atingere a unui bloc (din lateral) = moarte. Orburile / pad-urile nu merg în val.
+- **Țepi** (moarte dacă hitbox-ul EXTERIOR al jucătorului — la val, singurul lui hitbox — se suprapune cu hitbox-ul țepului): țep normal `dir:'up'` în celula `(x,y)`: dreptunghiul `x+0.4..x+0.6`, `y+0.3..y+0.7`; `dir:'down'` oglindit vertical în celulă (aceleași valori, deci tot `y+0.3..y+0.7`). Țep `small`: `x+0.4..x+0.6`, `y+0.1..y+0.35` (up) / `y+0.15..y+0.4` (down, celula `y..y+0.5` lipită de baza de sus — pentru `small` down, `y` este fundul celulei de 0.5). Țepii laterali = hitbox-ul țepului în sus rotit cu 90° în celulă: `x+0.3..x+0.7`, `y+0.4..y+0.6` (`left` și `right`); `small` lateral: `x+0.1..x+0.35` (`right`) / `x+0.15..x+0.4` (`left`), `y+0.4..y+0.6`.
 - **Portal**: la suprapunerea hitbox-ului exterior cu dreptunghiul → `mode` devine cel al portalului.
 - **Final**: `x` (colțul stânga al jucătorului) ≥ `LEVEL.finishX` și viu → `won = true`.
 
 ### Precizări din implementare (`engine/physics.js`) — constantele de mai sus au rămas neschimbate
 
-- Starea: `{ step, x, y, vy, mode, grounded, holding, buffer, used, dead, won, ev }`. `x = startX + speed · step / 240` (depinde doar de timp). `used` = mască de biți cu orburile + pad-urile deja folosite (în locul lui `usedOrbs`; maxim 31 de obiecte de activare). `holding` = butonul ținut la pasul precedent (pentru frontul de apăsare), `buffer` = apăsare începută în aer, încă nefolosită de un orb. `ev` = evenimentul pasului: `null | 'jump' | 'orb:<id>' | 'pad:<id>' | 'portal:<mod>' | 'dead' | 'won'` (pentru sunete / efecte).
+- `mode` ∈ `'cube' | 'ship' | 'wave'`. Starea: `{ step, x, y, vy, mode, grounded, holding, buffer, used, dead, won, ev }`. `x = startX + speed · step / 240` (depinde doar de timp). `used` = mască de biți cu orburile + pad-urile deja folosite (în locul lui `usedOrbs`; maxim 31 de obiecte de activare). `holding` = butonul ținut la pasul precedent (pentru frontul de apăsare), `buffer` = apăsare începută în aer, încă nefolosită de un orb. `ev` = evenimentul pasului: `null | 'jump' | 'orb:<id>' | 'pad:<id>' | 'portal:<mod>' | 'dead' | 'won'` (pentru sunete / efecte).
 - **Navă**: hitbox-ul exterior 0.9×0.6 este `x+0.05..x+0.95`, `y..y+0.6` (centrat orizontal în celulă, lipit de bază); `(x, y)` rămâne colțul stânga-jos al celulei 1×1, ca la cub. Hitbox-ul interior 0.3×0.3 e centrat în cel exterior.
 - Nava „alunecă” pe un bloc dacă la pasul anterior era deasupra feței de sus (minus 0.15) sau sub fața de jos (plus 0.15); altfel doar hitbox-ul interior omoară. Hitbox-ul exterior poate deci „tăia” puțin colțurile blocurilor fără să moară (ca în GD).
 - Orburile și pad-urile funcționează doar în modul cub (în nivel nu există în secțiunea navă). Fiecare pad se folosește o singură dată, ca orburile.
 - Ordinea într-un pas de cub: săritura (dacă era pe sol și butonul e ținut) → gravitație și mișcare → aterizare / moarte la blocuri → pad-uri → orburi → țepi → portaluri → final.
-- La schimbarea modului printr-un portal: `vy = 0`, `grounded = false`, `buffer = false`.
+- La schimbarea modului printr-un portal: `vy = 0`, `grounded = false`, `buffer = false` (și spre / dinspre val; `y` rămâne același, deci hitbox-ul „sare” cu cel mult 0.3 blocuri — nevizibil sub efectul portalului).
+- **Val**: `CONST.WAVE_SIZE = 0.4`. Ordinea pasului: `vy` din buton → mișcare → podea / tavan → fețele blocurilor (alunecare) → moarte la orice alt contact cu un bloc → țepi → portaluri → final. `GDPhysics.innerHitbox` întoarce, pentru val, tot hitbox-ul lui.
 
 ## `levels/<slug>/solution.js` → `window.SOLUTIONS['<slug>']` (generat)
 
@@ -127,5 +133,6 @@ Precizări (generat de `tools/solve.js`):
 - `holds`: `[start, end)` — butonul e ținut la pașii `start … end-1`.
 - `events[].windowMs` există pentru apăsările din modul cub (săritură / orb); `windowFromMs` (≤ 0) și `windowToMs` (≥ 0) sunt relative la `pressStep` (pasul la care începe apăsarea în soluție). Săritură = o apăsare scurtă de ~83 ms mutată în întregime; orb = apăsarea poate începe oricât de devreme (ținută până la orb), cu aceeași eliberare; o săritură de pe sol făcută cât cubul atinge orbul contează ca același impuls.
 - `report.shipMinClearance` = cel mai mic culoar liber pentru FUNDUL navei (distanța dintre hitbox-urile de sus și de jos minus 0.6, înălțimea navei), din dreptul traseului, acolo unde cel puțin o margine e un țep; `shipMinClearanceAll` include și culoarele dintre blocuri (pe care nava poate aluneca); `shipMinDistanceFromTrace` = cât de aproape trece traseul de un obstacol.
-- `report.shipZones` (pe zonele desenului), `report.shipGaps` (cele mai înguste perechi de obstacole), `report.shipSlopes` (vitezele verticale minime impuse de geometrie față de limitele navei, plus ce folosește traseul).
+- Secțiunea **val** (câmpuri doar dacă nivelul are val): `report.waveTurns` = câte schimbări de direcție are traseul; `waveMinWindowMs` = cea mai mică fereastră a unei schimbări de direcție (cât de devreme … târziu poate fi făcută, celelalte rămânând pe loc, astfel încât nivelul să rămână terminabil — ca la apăsările din cub; țintă ≥ 80 ms); `waveTightest` (cele mai strâmte 5); `waveMinTurnGapMs` = cel mai scurt timp dintre două schimbări consecutive; `waveMinClearance` = cel mai mic culoar liber pentru hitbox-ul valului (deschiderea minus 0.4) acolo unde o margine e țep (țintă ≥ 1.2); `waveMinClearanceAll`, `waveMinDistanceFromTrace`, `waveGaps`. Drumul ales în val penalizează trecerile la < 0.6 blocuri de obstacole și fiecare schimbare de direcție (fără „tremurat”).
+- `report.shipZones` (pe zonele desenului; fiecare zonă are `mode`: `'ship'` sau `'wave'`, după perechea cea mai strâmtă), `report.shipGaps` (cele mai înguste perechi de obstacole), `report.shipSlopes` (vitezele verticale minime impuse de geometrie față de limitele navei, plus ce folosește traseul).
 

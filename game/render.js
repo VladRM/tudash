@@ -34,6 +34,7 @@
     DPR_MAX: 2,              // limita pentru devicePixelRatio (performanță pe telefoane)
 
     // fundal
+    BLOCK_LINE: null,        // culoarea conturului blocurilor; null = derivată din nuanța fundalului (teme: blockLine)
     HUE_CUBE: 226,           // nuanța de bază în secțiunea cub (albastru-indigo)
     HUE_SHIP: 300,           // nuanța de bază în secțiunea navă (magenta-violet)
     HUE_DRIFT: 16,           // amplitudinea derivei de nuanță
@@ -55,9 +56,12 @@
     ORB_COLOR: '#ffe14a', PAD_COLOR: '#ffd23a',
     // portal
     PORTAL_A: '#ff4fd8', PORTAL_B: '#8af6ff',
+    PORTAL_WAVE: '#8dff3a',  // portalul valului: verde-lime, distinct de cub/navă
     // jucător
     CUBE_OUTER: '#ffb21e', CUBE_INNER: '#2fe0ff', CUBE_DARK: '#141026', CUBE_EYE: '#fff7d6',
     SHIP_BODY: '#ffb21e', SHIP_TRIM: '#2fe0ff', SHIP_DARK: '#141026',
+    WAVE_BODY: '#ffb21e', WAVE_TRIM: '#2fe0ff', WAVE_DARK: '#141026',
+    WAVE_TRAIL: { MAX_BACK: 8, W: 0.17, STEP: 0.05 },  // urma valului: lungime (blocuri în urmă), grosime, pas de eșantionare pe x (blocuri)
     ROT_SPEED: 180 / (2 * 19 / 86),   // grade/s: 180° pe durata unui salt (2·v/g)
     SHIP_TILT: 0.75,                  // cât de mult se înclină nava după vy
     // efecte
@@ -91,7 +95,22 @@
     ctx.closePath();
   }
 
+  // tema nivelului (game/themes.js): culorile ei suprascriu constantele V doar pentru acest renderer
+  const THEME_KEYS = {
+    hueCube: 'HUE_CUBE', hueShip: 'HUE_SHIP', bgSat: 'BG_SAT', groundLine: 'GROUND_LINE',
+    blockFillTop: 'BLOCK_FILL_TOP', blockFillBottom: 'BLOCK_FILL_BOTTOM', blockLine: 'BLOCK_LINE',
+    orb: 'ORB_COLOR', pad: 'PAD_COLOR', portalA: 'PORTAL_A', portalB: 'PORTAL_B', portalWave: 'PORTAL_WAVE',
+  };
+  function themedV(slug) {
+    const T = root.TUDASH_THEMES || {};
+    const colors = ((T[slug] || T.default || {}).colors) || {};
+    const out = Object.assign({}, V);
+    for (const k in colors) if (THEME_KEYS[k]) out[THEME_KEYS[k]] = colors[k];
+    return out;
+  }
+
   function create(canvas, level, sim) {
+    const V = themedV(level && level.slug); // umbrește V-ul global: tot restul funcției folosește culorile temei
     const ctx = canvas.getContext('2d');
     const P = root.GDPhysics;
 
@@ -157,16 +176,18 @@
     // cea mai joasă poziție a camerei în modul cub; pe ecrane foarte înalte (portret) podeaua urcă spre
     // mijloc, ca acțiunea să nu stea lipită de marginea de jos
     function cubeFloorBottom() { return Math.min(V.CAM_CUBE_BOTTOM, -(viewH() - V.VIEW_H) / 2 + V.CAM_CUBE_BOTTOM); }
+    const flying = (m) => m === 'ship' || m === 'wave';   // valul se încadrează ca nava
     function resetCamera(p) {
-      modeMix = p.mode === 'ship' ? 1 : 0;
-      camTarget = p.mode === 'ship' ? shipCamTarget(p.y, camY) : cubeCamTarget(p.y, cubeFloorBottom());
+      waveTrail.length = 0;
+      modeMix = flying(p.mode) ? 1 : 0;
+      camTarget = flying(p.mode) ? shipCamTarget(p.y, camY) : cubeCamTarget(p.y, cubeFloorBottom());
       camY = camTarget;
       camX = p.x - V.PLAYER_SX * viewW();
     }
     function updateCamera(dt, p) {
-      modeMix += ((p.mode === 'ship' ? 1 : 0) - modeMix) * ease(dt, 3);
+      modeMix += ((flying(p.mode) ? 1 : 0) - modeMix) * ease(dt, 3);
       camX = p.x - V.PLAYER_SX * viewW();
-      if (p.mode === 'ship') {
+      if (flying(p.mode)) {
         const fits = shipBandFits();
         camTarget = shipCamTarget(p.y, camTarget);
         camY += (camTarget - camY) * ease(dt, fits ? V.CAM_EASE_SHIP : V.CAM_EASE_FOLLOW);
@@ -207,9 +228,24 @@
           w: 6 + Math.random() * 8, h: 4 + Math.random() * 6, color: cols[i % cols.length], life: 4 + Math.random() * 3 });
       }
     }
-    function clearFx() { parts.length = 0; rings.length = 0; conf.length = 0; shakeT = 0; flashA = 0; }
+    function clearFx() { waveTrail.length = 0; parts.length = 0; rings.length = 0; conf.length = 0; shakeT = 0; flashA = 0; }
 
+    // urma valului: poligonală din pozițiile recente ale centrului; colțurile apar la schimbarea lui vy
+    const waveTrail = [];
+    let waveIdle = 0;
+    function updateWaveTrail(dt, v) {
+      const p = v.p, W_ = V.WAVE_TRAIL;
+      if (v.phase === 'play' && p && !p.dead && p.mode === 'wave') {
+        waveIdle = 0;
+        const cx = p.x + 0.5, cy = p.y + 0.5, last = waveTrail[waveTrail.length - 1];
+        if (last && cx < last.x - 0.5) waveTrail.length = 0;          // săritură înapoi (checkpoint / reluare)
+        else if (!last || cx - last.x >= W_.STEP) waveTrail.push({ x: cx, y: cy });
+      } else if (++waveIdle > 20 && waveTrail.length) waveTrail.length = 0;
+      // pe distanță, nu pe timp: urma are mereu aceeași lungime vizuală
+      while (waveTrail.length > 1 && p && waveTrail[0].x < p.x - W_.MAX_BACK) waveTrail.shift();
+    }
     function updateFx(dt, v) {
+      updateWaveTrail(dt, v);
       // urma jucătorului
       const p = v.p;
       if (v.phase === 'play' && p && !p.dead) {
@@ -233,7 +269,7 @@
           const a = Math.random() * TAU;
           const cx = o.x + 0.6, cy = o.y + o.h / 2;
           parts.push({ x: cx + Math.cos(a) * 0.9, y: cy + Math.sin(a) * (o.h / 2 + 0.6), vx: -Math.cos(a) * 1.2, vy: -Math.sin(a) * 1.2,
-            g: 0, life: 0.6, max: 0.6, size: 0.08, color: Math.random() < 0.5 ? V.PORTAL_A : V.PORTAL_B, shape: 'ci', rot: 0, vr: 0 });
+            g: 0, life: 0.6, max: 0.6, size: 0.08, color: o.mode === 'wave' ? (Math.random() < 0.5 ? V.PORTAL_WAVE : '#ffffff') : Math.random() < 0.5 ? V.PORTAL_A : V.PORTAL_B, shape: 'ci', rot: 0, vr: 0 });
         }
       }
       for (let i = parts.length - 1; i >= 0; i--) {
@@ -403,7 +439,7 @@
       const list = visible(byType.block, 2);
       if (!list.length) return;
       const lw = V.BLOCK_LINE_W * S;
-      const line = `hsl(${h + 150},100%,78%)`;
+      const line = V.BLOCK_LINE || `hsl(${h + 150},100%,78%)`;
       // 1) străluciri + contur dublu, 2) umpluturile peste ele => rămâne doar conturul exterior al
       //    structurii (blocurile lipite se citesc ca o singură construcție)
       ctx.save();
@@ -443,6 +479,13 @@
 
     // vârfurile unui țep (în coordonate de lume), după SPEC
     function spikePoly(o) {
+      if (o.dir === 'left' || o.dir === 'right') {
+        // țepi laterali: baza pe perete, vârful orizontal la mijlocul înălțimii
+        const w = o.small ? 0.5 : 1, inset = o.small ? 0.12 : 0.06;
+        return o.dir === 'right'
+          ? [[o.x, o.y + inset], [o.x, o.y + 1 - inset], [o.x + w, o.y + 0.5]]
+          : [[o.x + w, o.y + inset], [o.x + w, o.y + 1 - inset], [o.x, o.y + 0.5]];   // celula x..x+w, baza la dreapta
+      }
       const hh = o.small ? 0.5 : 1, inset = o.small ? 0.12 : 0.06;
       if (o.dir === 'down') {
         const top = o.small ? o.y + 0.5 : o.y + 1;
@@ -460,7 +503,8 @@
         ctx.moveTo(sx(p[0][0]), sy(p[0][1])); ctx.lineTo(sx(p[1][0]), sy(p[1][1])); ctx.lineTo(sx(p[2][0]), sy(p[2][1])); ctx.closePath();
         // strălucire discretă în spate, ca să se vadă pe orice fundal
         ctx.strokeStyle = `hsla(${h + 150},100%,85%,0.18)`; ctx.lineWidth = V.SPIKE_LINE_W * S * 4; ctx.stroke();
-        const g = ctx.createLinearGradient(0, sy(p[2][1]), 0, sy(p[0][1]));
+        const side = o.dir === 'left' || o.dir === 'right';
+        const g = side ? ctx.createLinearGradient(sx(p[2][0]), 0, sx(p[0][0]), 0) : ctx.createLinearGradient(0, sy(p[2][1]), 0, sy(p[0][1]));
         g.addColorStop(0, '#1a1d33'); g.addColorStop(1, V.SPIKE_FILL);
         ctx.fillStyle = g; ctx.fill();
         ctx.strokeStyle = V.SPIKE_LINE; ctx.lineWidth = Math.max(1.2, V.SPIKE_LINE_W * S); ctx.stroke();
@@ -522,16 +566,22 @@
       }
     }
 
+    function rgba(hex, a) {
+      const n = parseInt(hex.slice(1), 16);
+      return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`;
+    }
     // portalul: un oval înalt, cu două contururi colorate și un vârtej interior (design original)
     function drawPortal(o, back) {
       const cx = sx(o.x + 0.6), cy = sy(o.y + o.h / 2);
       const rx = 0.55 * S, ry = (o.h / 2 + 0.55) * S;
       const t = time;
+      const wave = o.mode === 'wave';
+      const cA = wave ? V.PORTAL_WAVE : V.PORTAL_A, cB = wave ? '#f4ffd0' : V.PORTAL_B;
       ctx.save();
       if (back) {
         // interiorul: gradient + linii care se rotesc
         const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, ry);
-        g.addColorStop(0, 'rgba(255,255,255,0.55)'); g.addColorStop(0.4, 'rgba(255,79,216,0.35)'); g.addColorStop(1, 'rgba(138,246,255,0.05)');
+        g.addColorStop(0, 'rgba(255,255,255,0.55)'); g.addColorStop(0.4, wave ? rgba(cA, 0.35) : 'rgba(255,79,216,0.35)'); g.addColorStop(1, wave ? rgba(cA, 0.05) : 'rgba(138,246,255,0.05)');
         ctx.fillStyle = g;
         ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, TAU); ctx.fill();
         ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, TAU); ctx.clip();
@@ -542,14 +592,14 @@
         }
       } else {
         // rama: oval dublu + „dinți" mici pe exterior
-        ctx.lineWidth = S * 0.16; ctx.strokeStyle = V.PORTAL_A;
+        ctx.lineWidth = S * 0.16; ctx.strokeStyle = cA;
         ctx.globalAlpha = 0.25; ctx.lineWidth = S * 0.45;
         ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, TAU); ctx.stroke();
         ctx.globalAlpha = 1; ctx.lineWidth = S * 0.14;
         ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, TAU); ctx.stroke();
-        ctx.strokeStyle = V.PORTAL_B; ctx.lineWidth = S * 0.05;
+        ctx.strokeStyle = cB; ctx.lineWidth = S * 0.05;
         ctx.beginPath(); ctx.ellipse(cx, cy, rx - S * 0.13, ry - S * 0.13, 0, 0, TAU); ctx.stroke();
-        ctx.fillStyle = V.PORTAL_B;
+        ctx.fillStyle = cB;
         for (let i = 0; i < 10; i++) {
           const a = (i / 10) * TAU + t * 0.6;
           const px = cx + Math.cos(a) * (rx + S * 0.14), py = cy + Math.sin(a) * (ry + S * 0.14);
@@ -558,7 +608,13 @@
         // un mic simbol de navă deasupra (indică modul în care intră)
         ctx.fillStyle = 'rgba(255,255,255,0.8)';
         const ty = cy - ry - S * 0.45;
-        ctx.beginPath(); ctx.moveTo(cx - S * 0.25, ty + S * 0.1); ctx.lineTo(cx + S * 0.25, ty); ctx.lineTo(cx - S * 0.25, ty - S * 0.1); ctx.closePath(); ctx.fill();
+        if (wave) {
+          // simbolul valului: un zig-zag (urcă / coboară), în loc de nava triunghiulară
+          ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = Math.max(1.5, S * 0.07); ctx.lineJoin = 'round';
+          ctx.beginPath(); ctx.moveTo(cx - S * 0.3, ty + S * 0.12); ctx.lineTo(cx - S * 0.1, ty - S * 0.12); ctx.lineTo(cx + S * 0.1, ty + S * 0.12); ctx.lineTo(cx + S * 0.3, ty - S * 0.12); ctx.stroke();
+        } else {
+          ctx.beginPath(); ctx.moveTo(cx - S * 0.25, ty + S * 0.1); ctx.lineTo(cx + S * 0.25, ty); ctx.lineTo(cx - S * 0.25, ty - S * 0.1); ctx.closePath(); ctx.fill();
+        }
       }
       ctx.restore();
     }
@@ -637,10 +693,58 @@
       ctx.restore();
     }
 
+    // valul: o săgeată (dart) originală în două tonuri, cu vârful în direcția mișcării; centru (x+0.5, y+0.5)
+    function drawWave(p, tilt) {
+      const cx = sx(p.x + 0.5), cy = sy(p.y + 0.5), u = S;
+      ctx.save();
+      ctx.translate(cx, cy); ctx.rotate(-tilt);
+      ctx.lineJoin = 'round';
+      // strălucire
+      ctx.shadowColor = V.WAVE_TRIM; ctx.shadowBlur = u * 0.35;
+      // corpul: vârf ascuțit în față, două aripi înapoi și o crestătură în spate
+      ctx.beginPath();
+      ctx.moveTo(0.42 * u, 0);
+      ctx.lineTo(-0.3 * u, -0.3 * u);
+      ctx.lineTo(-0.14 * u, 0);
+      ctx.lineTo(-0.3 * u, 0.3 * u);
+      ctx.closePath();
+      ctx.fillStyle = V.WAVE_BODY; ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = V.WAVE_DARK; ctx.lineWidth = Math.max(1.5, u * 0.05); ctx.stroke();
+      // jumătatea inferioară în ton secundar + miez luminos
+      ctx.beginPath(); ctx.moveTo(0.42 * u, 0); ctx.lineTo(-0.14 * u, 0); ctx.lineTo(-0.3 * u, 0.3 * u); ctx.closePath();
+      ctx.fillStyle = V.WAVE_TRIM; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0.26 * u, 0); ctx.lineTo(-0.06 * u, -0.09 * u); ctx.lineTo(-0.06 * u, 0.09 * u); ctx.closePath();
+      ctx.fillStyle = '#fff7d6'; ctx.fill();
+      ctx.restore();
+    }
+    // urma valului: linie strălucitoare care se estompează spre coadă
+    function drawWaveTrail(v) {
+      const p = v.p;
+      if (waveTrail.length < 1 || !p || p.mode !== 'wave') return;
+      const hx = p.x + 0.5, MB = V.WAVE_TRAIL.MAX_BACK;
+      const pts = waveTrail.map((q) => [sx(q.x), sy(q.y), 1 - (hx - q.x) / MB]);
+      pts.push([sx(hx), sy(p.y + 0.5), 1]);
+      const n = pts.length;
+      ctx.save();
+      ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      // segmente scurte, ca estomparea să fie progresivă (3 treceri: halou, linie, miez)
+      const passes = [[V.WAVE_TRAIL.W * 2.6, V.WAVE_TRIM, 0.22], [V.WAVE_TRAIL.W, V.WAVE_BODY, 1], [V.WAVE_TRAIL.W * 0.4, '#fff7d6', 0.9]];
+      for (const [w, col, al] of passes) {
+        ctx.strokeStyle = col; ctx.lineWidth = w * S;
+        for (let i = 1; i < n; i++) {
+          ctx.globalAlpha = al * Math.pow(clamp(pts[i][2], 0, 1), 0.9);
+          ctx.beginPath(); ctx.moveTo(pts[i - 1][0], pts[i - 1][1]); ctx.lineTo(pts[i][0], pts[i][1]); ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
     function drawPlayer(v) {
       const p = v.p;
       if (!p || p.dead || v.phase === 'dead') return;
-      if (p.mode === 'ship') drawShip(p, v.tilt || 0);
+      if (p.mode === 'wave') { drawWaveTrail(v); drawWave(p, v.tilt || 0); }
+      else if (p.mode === 'ship') drawShip(p, v.tilt || 0);
       else drawCubeAt(sx(p.x + 0.5), sy(p.y + 0.5), 1, (v.rot || 0) * Math.PI / 180);
     }
 

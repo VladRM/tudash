@@ -48,7 +48,9 @@ levels/<slug>/solution.js         generat → window.SOLUTIONS['<slug>']
 3. `node tools/build_level.js nivel-N && node tools/solve.js nivel-N`.
 4. Adaugă intrarea în `levels/index.js` (`slug`, `name`, `order`, `drawings`).
 5. Adaugă în `index.html` cele două taguri `<script>`: `levels/nivel-N/level.js` și `levels/nivel-N/solution.js`.
-6. Verifică `mockup.html?level=nivel-N` și `index.html?level=nivel-N&auto=1`.
+6. (Opțional) Tema nivelului — culori și muzică proprii: adaugă `'nivel-N'` în `game/themes.js` (fără ea nivelul
+   primește tema implicită, adică aspectul și muzica nivelului 3). Temele sunt doar de joc: nu schimbă soluția.
+7. Verifică `mockup.html?level=nivel-N` și `index.html?level=nivel-N&auto=1`.
 
 Verificare după orice refactorizare a uneltelor: `node tools/solve.js nivel-3` dă aceleași `holds` ca înainte,
 iar `index.html?level=nivel-3&auto=1` termină nivelul la pasul 3444.
@@ -115,6 +117,9 @@ Sfaturi:
 - Structurile compuse (T, U, cupă, structura cu dinți) se descompun în dreptunghiuri + țepi de capăt.
 - Pentru `spikes` notează `x1, x2` (lățimea șirului), `basePy` (unde stau), `tipPy` (vârfurile), `dir`
   (`up` pe podea/platformă, `down` din tavan/de sub bloc) și `count` (câte a desenat — doar informativ).
+- Țepii desenați într-o parte (spre stânga / spre dreapta, ex. pe laturile monstrului de la nivelul 2):
+  `{kind:'spikes', dir:'left'|'right', y1, y2, basePx, tipPx, count}` — `y1..y2` = înălțimea șirului,
+  `basePx` = peretele pe care stau, `tipPx` = vârfurile.
 - Nu „repara” nimic aici, chiar dacă vezi că e imposibil — notează în minte unde, pentru pasul 4.
 
 ## 3. Verificare prin suprapunere
@@ -141,6 +146,7 @@ uniformă de 1.5× păstrează aspectul și rezolvă de la sine multe locuri. Pe
 
 **Modificările** (tabelul `MODS` / `mods([...], {...})` din `levels/<slug>/mods.js`):
 - `dx`, `dy` — deplasare; `set: {x, y, w, h}` — suprascriere; `remove: 'motiv'` — scoatere;
+  `add: {type, x, y, …}` — obiect NOU, nedesenat (cheia = id-ul lui; ex. un portal spre val, ca la nivelul 1);
   `mod: 'explicație'` — obligatoriu la fiecare schimbare, în română, scurt: *ce* s-a schimbat și *de ce*.
 - Cheia poate fi id-ul din transcriere (se aplică tuturor celulelor unui șir de țepi) sau id-ul unei
   celule (`i1_s3_6` = al 6-lea țep din șirul `i1_s3`).

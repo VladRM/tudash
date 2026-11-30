@@ -1,14 +1,16 @@
 /* audio.js - modul audio procedural pentru jocul "Tudash".
  * Fara fisiere audio, fara librarii: totul din oscilatoare + zgomot (WebAudio).
+ * Muzica e data-driven: datele (bpm, acorduri, arpegiu, tobe) vin din game/themes.js (campul `music`).
  * API: window.GDAudio = { unlock, startMusic, stopMusic, pauseMusic, resumeMusic,
- *                         sfx, toggleMute, isMuted, setMuted }
+ *                         setTheme, sfx, toggleMute, isMuted, setMuted }
+ *   setTheme(music)      alege muzica (daca ruleaza deja, o reporneste curat pe cea noua)
+ *   startMusic([music])  porneste bucla (optional cu alta muzica)
  */
 (function () {
   'use strict';
 
   var MUTE_KEY = 'tudash.muted';
-  var BPM = 130;
-  var BEAT = 60 / BPM;          // durata unui timp (s)
+  var BEAT = 60 / 130;          // durata unui timp (s) — se reseteaza din muzica aleasa
   var STEP = BEAT / 4;          // 16-th note
   var LOOKAHEAD = 0.12;         // cat de departe programam (s)
   var TICK_MS = 25;
@@ -27,6 +29,7 @@
   // ---- stare audio ----
   var ctx = null, master = null, musicBus = null, sfxBus = null, noiseBuf = null;
   var arpDelay = null, arpFb = null, arpOut = null;
+  var M0 = null;        // muzica aleasa cu setTheme (null = implicita din TUDASH_THEMES.default)
 
   // ---- stare scheduler ----
   var timer = null;
@@ -35,19 +38,45 @@
   var musicGen = null;  // gain-ul curent al buclei (pentru fade-out)
   var paused = false;
 
-  // ---- muzica: Am - F - C - G (cate o masura) ----
-  // radacini bas (Hz): A1, F1, C2, G1
-  var BASS_ROOTS = [55.00, 43.65, 65.41, 49.00];
-  // arpegii (note in Hz) pe acord: A3 C4 E4 A4 | F3 A3 C4 F4 | C4 E4 G4 C5 | G3 B3 D4 G4
-  var ARP = [
-    [220.00, 261.63, 329.63, 440.00],
-    [174.61, 220.00, 261.63, 349.23],
-    [261.63, 329.63, 392.00, 523.25],
-    [196.00, 246.94, 293.66, 392.00]
-  ];
-  // contur arpegiu pe 16 pasi (indici in acord) - ritm original, cu pauze
-  var ARP_PAT = [0, 2, 1, 3, 2, 1, 3, 2, 0, 2, 1, 3, 1, 2, 3, 1];
-  var ARP_REST = { 5: true, 13: true };
+  // ---- muzica curenta (normalizata din theme.music; vezi game/themes.js) ----
+  var M = null;
+  var loopSteps = 64;   // lungimea buclei in pasi de 16-th (masuri * 16)
+
+  function themesDefault() {
+    var T = window.TUDASH_THEMES;
+    return T && T.default && T.default.music;
+  }
+
+  // completeaza valorile lipsa si pregateste cautarile (liste de pasi -> seturi)
+  function normalize(m) {
+    m = m || themesDefault();
+    if (!m || !m.bass || !m.arp) return null;
+    function set(list) { var o = {}; (list || []).forEach(function (k) { o[k] = true; }); return o; }
+    var d = m.drums || {};
+    return {
+      bpm: m.bpm || 130,
+      bass: m.bass, arp: m.arp,
+      bassMul: m.bassMul || [1, 0, 1, 0, 1, 0, 2, 0, 1, 0, 1.5, 0, 1, 0, 2, 0],
+      bassWave: m.bassWave || 'sawtooth', bassLp: m.bassLp || 600,
+      arpPat: m.arpPat || [0, 1, 2, 3, 2, 1, 3, 2, 0, 1, 2, 3, 2, 1, 3, 2],
+      arpRest: set(m.arpRest),
+      arpWave: m.arpWave || 'square', arpDelay: m.arpDelay || 3, arpFb: m.arpFb != null ? m.arpFb : 0.35,
+      lead: m.lead || null, leadWave: m.leadWave || 'square', leadVol: m.leadVol || 0.05,
+      kick: set(d.kick || [0, 4, 8, 12]), hat: set(d.hat || [2, 6, 10, 14]), clap: set(d.clap || [4, 12])
+    };
+  }
+
+  function applyMusic(m) {
+    M = normalize(m);
+    if (!M) return;
+    BEAT = 60 / M.bpm;
+    STEP = BEAT / 4;
+    loopSteps = M.bass.length * 16;
+    if (arpDelay) {
+      arpDelay.delayTime.value = STEP * M.arpDelay;
+      arpFb.gain.value = M.arpFb;
+    }
+  }
 
   function hasCtx() { return !!ctx; }
 
@@ -88,7 +117,7 @@
     arpOut = ctx.createGain();
     arpOut.gain.value = 1;
     arpDelay = ctx.createDelay(1.0);
-    arpDelay.delayTime.value = STEP * 3; // 3 sferturi de 16-th = ritm punctat
+    arpDelay.delayTime.value = STEP * 3; // implicit 3 sferturi de 16-th = ritm punctat (se regleaza din muzica)
     arpFb = ctx.createGain();
     arpFb.gain.value = 0.35;
     var wet = ctx.createGain();
@@ -99,6 +128,7 @@
     arpDelay.connect(wet);
     wet.connect(musicBus);
     arpOut.connect(musicBus); // semnal uscat
+    applyMusic(M0);
   }
 
   function unlock() {
@@ -195,46 +225,49 @@
   }
 
   function bass(t, freq, dur, dest) {
-    osc('sawtooth', freq, t, dur, 0.38, dest, { lp: 600, lpEnd: 180, q: 4, attack: 0.006 });
+    osc(M.bassWave, freq, t, dur, 0.38, dest, { lp: M.bassLp, lpEnd: M.bassLp * 0.3, q: 4, attack: 0.006 });
   }
 
   function arpNote(t, freq, dest) {
-    osc('square', freq, t, STEP * 1.6, 0.07, dest, { lp: 3500, attack: 0.003 });
+    osc(M.arpWave, freq, t, STEP * 1.6, 0.07, dest, { lp: 3500, attack: 0.003 });
     osc('triangle', freq * 2, t, STEP * 1.2, 0.04, dest, { attack: 0.003 });
   }
 
   // programeaza un pas de 16-th la momentul t
   function scheduleStep(idx, t) {
-    var bar = Math.floor(idx / 16) % 4;
+    var nb = M.bass.length;
+    var bar = Math.floor(idx / 16) % nb;
     var s = idx % 16;
     var dest = musicGen;
 
-    if (s % 4 === 0) kick(t, dest);                    // kick pe fiecare timp
-    if (s % 4 === 2) hat(t, dest);                     // hi-hat pe contratimp
-    if (s === 4 || s === 12) clap(t, dest);            // clap pe timpii 2 si 4
+    if (M.kick[s]) kick(t, dest);
+    if (M.hat[s]) hat(t, dest);
+    if (M.clap[s]) clap(t, dest);
 
-    // bas pe optimi; ultima optime din masura urca o octava pentru miscare
-    if (s % 2 === 0) {
-      var root = BASS_ROOTS[bar];
-      var e = s / 2; // 0..7
-      var f = root;
-      if (e === 3 || e === 7) f = root * 2;            // octava sus
-      else if (e === 5) f = root * 1.5;                // cvinta
-      bass(t, f, STEP * 1.8, dest);
+    // bas: radacina masurii x multiplicatorul pasului (0 = pauza)
+    var mul = M.bassMul[s];
+    if (mul) bass(t, M.bass[bar] * mul, STEP * 1.8, dest);
+
+    // arpegiu pe 16-th, cu pauze
+    if (!M.arpRest[s]) {
+      arpNote(t, M.arp[bar % M.arp.length][M.arpPat[s]], arpOut);
     }
 
-    // arpegiu pe 16-th, cu doua pauze
-    if (!ARP_REST[s]) {
-      arpNote(t, ARP[bar][ARP_PAT[s]], arpOut);
+    // melodie (optionala)
+    if (M.lead) {
+      var lf = M.lead[bar % M.lead.length][s];
+      if (lf) {
+        osc(M.leadWave, lf, t, STEP * 2.4, M.leadVol, arpOut, { lp: 3800, attack: 0.008 });
+      }
     }
   }
 
   function tick() {
-    if (!ctx || !musicGen || paused) return;
+    if (!ctx || !musicGen || paused || !M) return;
     while (nextTime < ctx.currentTime + LOOKAHEAD) {
       scheduleStep(stepIdx, nextTime);
       nextTime += STEP;
-      stepIdx = (stepIdx + 1) % 64;
+      stepIdx = (stepIdx + 1) % loopSteps;
     }
   }
 
@@ -255,9 +288,23 @@
     }
   }
 
-  function startMusic() {
+  // alege muzica; daca bucla ruleaza (sau e in pauza), o inlocuieste curat (fara bucle suprapuse)
+  function setTheme(music) {
+    M0 = music || null;
+    var had = !!musicGen, wasPaused = paused;
+    applyMusic(M0);
+    if (had) {
+      startMusic();
+      if (wasPaused) pauseMusic();
+    }
+  }
+
+  function startMusic(music) {
+    if (music) { M0 = music; }
     if (!ctx) return;
     try {
+      applyMusic(M0);
+      if (!M) return;
       killLoop(0.02);
       paused = false;
       musicGen = ctx.createGain();
@@ -375,6 +422,7 @@
 
   window.GDAudio = {
     unlock: unlock,
+    setTheme: setTheme,
     startMusic: startMusic,
     stopMusic: stopMusic,
     pauseMusic: pauseMusic,
