@@ -16,39 +16,42 @@ modificările de jucabilitate se fac separat, una câte una, fiecare cu motivul 
 
 ---
 
-## 0. Atenție: uneltele sunt acum pentru UN singur nivel
+## 0. Structura pe niveluri și lista „Nivel nou”
 
-Codul de azi presupune un singur nivel cu două foi (`img1` = secțiunea cub, `img2` = secțiunea navă):
+Fiecare nivel are propriul folder; uneltele și jocul primesc **slug-ul** nivelului (ex. `nivel-3`):
 
-- `tools/build_level.js` scrie mereu `level/level.js`; tabelul de modificări `BASE_MODS` e în fișier;
-  are reguli legate de `img2` (obiectele de lângă tavan se lipesc de `y = 10`; `finishX` = marginea din
-  dreapta a porții din `img2`).
-- `tools/solve.js` citește `level/level.js` și scrie `level/solution.js`.
-- `index.html` încarcă direct `level/level.js` și `level/solution.js`; nu există ecran de alegere a nivelului.
-- Cheile din localStorage (record, sunet) sunt `nivelulDinDesen.*`, deci recordul e unul singur.
+```
+drawings/nivel_<N>_a.jpeg, nivel_<N>_b.jpeg, …   pozele desenelor (stau mereu aici, nu în folderul nivelului)
+levels/index.js                   lista nivelurilor construite (slug, name, order, drawings) → window.LEVEL_INDEX
+levels/<slug>/transcription.js    window.TRANSCRIPTIONS['<slug>'] — transcrierea fidelă (images[].src, images[].mode)
+levels/<slug>/mods.js             doar Node: MODS, NOTES, solverZones, extraX, name/speed/startX/shipBounds
+levels/<slug>/level.js            generat → window.LEVELS['<slug>']
+levels/<slug>/solution.js         generat → window.SOLUTIONS['<slug>']
+```
 
-**Înainte de al doilea nivel** trebuie făcută o mică refactorizare (o singură dată):
+- Regulile legate de foi sunt date, nu cod: `images[].mode` (`'cube'` | `'ship'`; pe o foaie `ship`, obiectele de la
+  mai puțin de 0.8 blocuri de tavan se lipesc de `shipBounds.ceiling`) și obiectul `{kind:'portal', mode:'finish'}`
+  (finalul = marginea lui din dreapta).
+- `node tools/build_level.js <slug>` / `node tools/solve.js <slug>` (sau `--all`); fără slug afișează nivelurile.
+- Jocul are ecranul „Alege nivelul” (ordinea = `order` din `levels/index.js`), recorduri per nivel
+  (`tudash.best.<slug>`) și `index.html?level=<slug>`; `mockup.html?level=<slug>` arată un nivel în mock-up.
+- Nivelul existent e **nivelul 3** (`nivel-3`, primul construit): `drawings/nivel_3_a.jpeg` (cub) și
+  `nivel_3_b.jpeg` (navă). `nivel_1_a/b.jpeg` sunt pozele unui viitor nivel 1, încă neconstruit.
+  Referință pentru format: `levels/nivel-3/transcription.js` și `levels/nivel-3/mods.js`.
 
-1. Structură pe niveluri:
-   ```
-   levels/<slug>/
-     desen_1.jpeg, desen_2.jpeg, …   pozele
-     transcription.js                window.TRANSCRIPTIONS['<slug>']
-     mods.js                         modificările de jucabilitate (tabelul MODS + NOTES + opțiuni)
-     level.js                        generat → window.LEVELS['<slug>']
-     solution.js                     generat → window.SOLUTIONS['<slug>']
-   levels/index.js                   lista nivelurilor (slug, nume, ordine, dificultate)
-   ```
-   Nivelul existent devine `levels/01-nivelul-din-desen/` (mutat cu `git mv`).
-2. `build_level.js <slug>` și `solve.js <slug>`: citesc/scriu în folderul nivelului. Regulile legate de
-   foi (care foaie e navă, unde e tavanul, unde e finalul) devin câmpuri în transcriere (`images[].mode`,
-   `images[].ceilingPy`, obiect `finish`), nu cod.
-3. Jocul: un ecran „Alege nivelul” (din `levels/index.js`), recorduri per nivel (`tudash.best.<slug>`),
-   încărcarea tuturor `level.js`/`solution.js` cu `<script src>` (fără `fetch`, ca să meargă și din `file://`).
-4. `mockup.html?level=<slug>`.
+**Nivel nou** (N = numărul nivelului):
 
-Verificare după refactorizare: `node tools/solve.js 01-nivelul-din-desen` dă aceleași `holds` ca înainte,
-iar `index.html?auto=1` termină nivelul la pasul 3444.
+1. Pozele → `drawings/nivel_N_a.jpeg`, `nivel_N_b.jpeg`, … (în ordinea foilor).
+2. `levels/nivel-N/transcription.js` (copiază formatul din `levels/nivel-3/transcription.js`, pune `slug`,
+   `images` cu `src` și `mode`, iar finalul ca portal `mode:'finish'`) și `levels/nivel-N/mods.js` (copiază
+   scheletul din `levels/nivel-3/mods.js`, cu `MODS`, `NOTES` și `solverZones` goale).
+3. `node tools/build_level.js nivel-N && node tools/solve.js nivel-N`.
+4. Adaugă intrarea în `levels/index.js` (`slug`, `name`, `order`, `drawings`).
+5. Adaugă în `index.html` cele două taguri `<script>`: `levels/nivel-N/level.js` și `levels/nivel-N/solution.js`.
+6. Verifică `mockup.html?level=nivel-N` și `index.html?level=nivel-N&auto=1`.
+
+Verificare după orice refactorizare a uneltelor: `node tools/solve.js nivel-3` dă aceleași `holds` ca înainte,
+iar `index.html?level=nivel-3&auto=1` termină nivelul la pasul 3444.
 
 ---
 
@@ -58,7 +61,7 @@ Pozele: telefon, de sus, foaia întreagă, lumină cât mai uniformă. Nivelul e
 foii; sus e cer gol. Foile se citesc de la stânga la dreapta, în ordinea primită (foaia 1, foaia 2, …).
 
 Deschide fiecare poză cu Read, apoi decupează banda de jos (unealta `img_grid.py`, vezi mai jos) și
-recunoaște simbolurile. Ce a însemnat fiecare simbol la primul nivel:
+recunoaște simbolurile. Ce a însemnat fiecare simbol la nivelul 3 (primul construit):
 
 | Ce a desenat Tudor | Ce e în joc |
 |---|---|
@@ -81,12 +84,12 @@ Dacă un simbol e ambiguu (ex. un tip nou de portal, un cerc de altă culoare, o
 
 ---
 
-## 2. Transcrierea fidelă (`transcription.js`)
+## 2. Transcrierea fidelă (`levels/<slug>/transcription.js`)
 
 Măsoară coordonatele în pixelii pozei originale (nu în imaginea micșorată pe care o vezi):
 
 ```bash
-python tools/img_grid.py desen_1.jpeg /tmp/g1a.png 0 750 1150 1500 1.6     # x0 x1 y0 y1 scală
+python tools/img_grid.py drawings/nivel_3_a.jpeg /tmp/g1a.png 0 750 1150 1500 1.6     # x0 x1 y0 y1 scală
 ```
 
 Fă 3 decupaje pe lățime pentru fiecare foaie (ex. `0–750`, `650–1400`, `1350–2048`) — grila arată
@@ -97,11 +100,14 @@ Pentru fiecare foaie notează:
 - `xOffset` = unde începe foaia în nivel, în blocuri (prima foaie: 10 — lasă 10 blocuri de elan la start;
   următoarea: `xOffsetAnterior + latimePx / pxPerBlockX`);
 - `pxPerBlockY` = cât e un bloc în pixeli pe verticală. Reperul cel mai bun: într-o secțiune navă,
-  distanța podea–tavan = **10 blocuri** (exact zona de zbor a navei). La primul nivel: 44 px/bloc.
+  distanța podea–tavan = **10 blocuri** (exact zona de zbor a navei). La nivelul 3: 44 px/bloc.
   Alt reper: un țep desenat ≈ 0.7–1 bloc înălțime;
 - `pxPerBlockX = pxPerBlockY / 1.5` — vezi pasul 4, „întinderea orizontală”.
 
-Apoi scrie obiectele în formatul din `level/transcription.js` (tipuri: `block`, `slab`, `spikes`, `orb`,
+Setează pe fiecare foaie `mode` (`'cube'` sau `'ship'`), iar finalul nivelului îl marchezi cu portalul
+`{kind:'portal', mode:'finish'}` (marginea lui din dreapta = `finishX`).
+
+Apoi scrie obiectele în formatul din `levels/nivel-3/transcription.js` (tipuri: `block`, `slab`, `spikes`, `orb`,
 `pad`, `portal`, `line`), fiecare cu `id` unic (`i<foaie>_<nume>`), `img` și o `note` în română care
 spune ce e („Stâlpul T 1 — bara de sus”). Notele apar în mock-up și ajută mult la discuții.
 
@@ -114,26 +120,26 @@ Sfaturi:
 ## 3. Verificare prin suprapunere
 
 ```bash
-python tools/img_overlay.py /tmp/overlay                # scrie overlay_img1.png, overlay_img2.png
+python tools/img_overlay.py nivel-3 /tmp/overlay        # slug (sau cale-transcriere), director, [Y_SUS]; scrie overlay_img1.png, overlay_img2.png
 ```
 
 Deschide PNG-urile cu Read și compară: fiecare contur colorat trebuie să stea peste linia desenată.
-Corectează transcrierea și repetă până se potrivește. (La primul nivel a mers din prima încercare pentru
+Corectează transcrierea și repetă până se potrivește. (La nivelul 3 a mers din prima încercare pentru
 foaia 1 și cu mici ajustări pentru foaia 2, cea densă.)
 
 ## 4. Conversia în blocuri și modificările minime
 
-`node tools/build_level.js` convertește transcrierea în blocuri și aplică tabelul de modificări:
+`node tools/build_level.js <slug>` convertește transcrierea în blocuri și aplică tabelul de modificări:
 - poziții aliniate la 0.5 bloc; un șir de țepi devine `round(lățime în blocuri)` celule de 1 bloc
   (copiii desenează țepii mai înghesuiți decât un bloc); un vârf pe un stâlp = 1 țep, cât stâlpul;
-- țepii se lipesc de suprafața pe care stau / de care atârnă; obiectele din `img2` de lângă tavan se
-  lipesc de `y = 10`; obiectele care ar intra unul în altul după conversie se scot (cu motiv).
+- țepii se lipesc de suprafața pe care stau / de care atârnă; obiectele de pe foile navă (`images[].mode = 'ship'`) de lângă tavan se
+  lipesc de tavan (`y = 10`); obiectele care ar intra unul în altul după conversie se scot (cu motiv).
 
 **Întinderea orizontală de 1.5×.** Un salt de cub are ~2.1 blocuri înălțime și ~4.6 lungime — e foarte
 „plat”. Copiii desenează obstacolele mult mai apropiate pe orizontală decât permite saltul. Întinderea
 uniformă de 1.5× păstrează aspectul și rezolvă de la sine multe locuri. Pe verticală nu se întinde nimic.
 
-**Modificările** (tabelul `MODS` / `mods([...], {...})` din `build_level.js`):
+**Modificările** (tabelul `MODS` / `mods([...], {...})` din `levels/<slug>/mods.js`):
 - `dx`, `dy` — deplasare; `set: {x, y, w, h}` — suprascriere; `remove: 'motiv'` — scoatere;
   `mod: 'explicație'` — obligatoriu la fiecare schimbare, în română, scurt: *ce* s-a schimbat și *de ce*.
 - Cheia poate fi id-ul din transcriere (se aplică tuturor celulelor unui șir de țepi) sau id-ul unei
@@ -145,9 +151,9 @@ Politica de modificare (în ordinea preferinței):
 2. mută/scoate **un singur țep mic**;
 3. mută puțin un orb/pad;
 4. abia apoi mută structuri mari. Ține-te la ±1.5 blocuri de desen; niciodată tipuri noi de obstacole.
-5. Dacă tot nu merge, poți lăsa câteva blocuri în plus între foi (`IMG2_EXTRA_X`) — foile sunt separate.
+5. Dacă tot nu merge, poți lăsa câteva blocuri în plus între foi (`extraX` din `mods.js`, ex. `{ img2: 2 }`) — foile sunt separate.
 
-Locurile imposibile tipice (toate au apărut la primul nivel):
+Locurile imposibile tipice (toate au apărut la nivelul 3):
 
 | Situație | De ce e imposibil | Ce a mers |
 |---|---|---|
@@ -174,7 +180,7 @@ Repere numerice (din `engine/physics.js`, `GDPhysics.CONST`):
 ## 5. Solverul — dovada că se poate termina
 
 ```bash
-node tools/build_level.js && node tools/solve.js
+node tools/build_level.js <slug> && node tools/solve.js <slug>
 ```
 
 Solverul (~6 s) încearcă toate stările accesibile cu exact fizica jocului, găsește un traseu câștigător,
@@ -184,22 +190,22 @@ Solverul (~6 s) încearcă toate stările accesibile cu exact fizica jocului, g�
 - **culoarul navei** pe fiecare pereche obstacol-sus / obstacol-jos — țintă **≥ 1.8 blocuri** liber
   (cu înălțimea navei scăzută; `SHIP_ROOM_TARGET`);
 - **pantele** cerute de geometrie, față de limitele navei;
-- scrie `level/solution.js` (traseul câștigător, folosit de mock-up și de demo-ul din joc).
+- scrie `levels/<slug>/solution.js` (traseul câștigător, folosit de mock-up și de demo-ul din joc).
 
-Ciclu: citește raportul → cel mai strâmt loc → o modificare mică în `MODS` → rulează din nou.
-Pentru reglaje pe bucăți: `UNTIL=<x> node tools/solve.js` (consideră câștigat la x),
-`START='x,y,mode' node tools/solve.js` (pornește din acea stare, ex. `START='80,4,ship'` ca să analizezi
-doar secțiunea navă). Atenție: ambele rescriu `level/solution.js` cu o soluție parțială — la final rulează
+Ciclu: citește raportul → cel mai strâmt loc → o modificare mică în `MODS` (din `levels/<slug>/mods.js`) → rulează din nou.
+Pentru reglaje pe bucăți: `UNTIL=<x> node tools/solve.js <slug>` (consideră câștigat la x),
+`START='x,y,mode' node tools/solve.js <slug>` (pornește din acea stare, ex. `START='80,4,ship'` ca să analizezi
+doar secțiunea navă). Atenție: ambele rescriu `levels/<slug>/solution.js` cu o soluție parțială — la final rulează
 o dată fără ele.
 
-Verificări de bun-simț după orice schimbare în motor (făcute la primul nivel, merită repetate):
+Verificări de bun-simț după orice schimbare în motor (făcute la nivelul 3, merită repetate):
 fără nicio apăsare cubul moare la primii țepi; în navă, ținut tot timpul / niciodată = moarte;
-fiecare țep omoară la atingere; replay-ul lui `SOLUTION.holds` câștigă.
+fiecare țep omoară la atingere; replay-ul lui `SOLUTIONS['<slug>'].holds` câștigă.
 
 ## 6. Mock-up-ul
 
 Pornește serverul (Browser pane: `preview_start` cu numele `geodash` din `.claude/launch.json`, sau
-`python3 -m http.server 8765`) și deschide `http://localhost:8765/mockup.html`.
+`python3 -m http.server 8765`) și deschide `http://localhost:8765/mockup.html?level=<slug>` (are și un comutator între niveluri).
 Straturi: desenul original (aliniat exact), transcrierea, nivelul jucabil (modificările cu portocaliu și
 număr, varianta desenată punctat, obiectele scoase punctat cu roșu), traseul solverului cu ferestrele
 de apăsare. Dedesubt: lista numerotată a modificărilor cu motivele lor.
@@ -209,7 +215,7 @@ altceva”.
 
 ## 7. Test în joc
 
-- `index.html?auto=1` — demo-ul rulează soluția și trebuie să ajungă la „Nivel complet!”.
+- `index.html?level=<slug>&auto=1` — demo-ul rulează soluția și trebuie să ajungă la „Nivel complet!”.
 - În Browser pane, panoul e adesea ascuns și `requestAnimationFrame` merge încet: folosește
   `__game.debugAdvance(secunde)` și verifică `__game.phase === 'won'`, `__game.state`.
   `debugAdvance` nu mișcă camera (desenează cu dt = 0), iar capturile de ecran pot prinde animațiile
@@ -232,7 +238,7 @@ final; modurile cub și navă; viteză 1×.
 
 Nu există încă (dacă Tudor le desenează, trebuie adăugate în `engine/physics.js`, în starea
 solverului din `tools/solve.js`, în `game/render.js` și în `mockup.html`, apoi actualizat
-`level/SPEC.md`): orburi/pad-uri de alte culori (roz = salt mic, albastru = gravitație inversă),
+`docs/SPEC.md`): orburi/pad-uri de alte culori (roz = salt mic, albastru = gravitație inversă),
 portal de gravitație, portal înapoi în cub (are nevoie doar de randare + test), alte moduri (bilă, UFO,
 val), portaluri de viteză, obiecte care se mișcă, monede. Motorul trebuie să rămână determinist și
 `step()` pur — solverul depinde de asta.
@@ -243,9 +249,10 @@ val), portaluri de viteză, obiecte care se mișcă, monede. Motorul trebuie să
   sistemului: `python3 -m venv <scratchpad>/venv && <scratchpad>/venv/bin/pip install pillow`, apoi
   rulează scripturile cu `<scratchpad>/venv/bin/python`.
 - `tools/build_level.js`, `tools/solve.js` — Node (fără dependențe).
-- Specificația formatelor și a fizicii: `level/SPEC.md`.
+- `tools/levels.js` — ajutoare Node comune (căi, index, listarea nivelurilor).
+- Specificația formatelor și a fizicii: [SPEC.md](SPEC.md).
 
-Împărțirea muncii care a mers bine la primul nivel: interpretarea și transcrierea le face agentul
+Împărțirea muncii care a mers bine la nivelul 3: interpretarea și transcrierea le face agentul
 principal (are nevoie de tot contextul pozelor); motorul/solverul/reglajele — un subagent `opus`
 cu lista locurilor problematice; mock-up-ul și ecranele — `sonnet`; verificarea finală (replay,
 suprapunere, capturi) — din nou agentul principal.

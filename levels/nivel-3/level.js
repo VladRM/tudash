@@ -1,8 +1,9 @@
-// GENERAT de tools/build_level.js din level/transcription.js — nu edita de mână; modifică MODS acolo și rulează din nou.
-// Nivelul jucabil, în blocuri (vezi level/SPEC.md). Obiectele schimbate față de desen au `mod` (de ce) și `orig` (geometria fidelă).
+// GENERAT de tools/build_level.js din levels/nivel-3/transcription.js + levels/nivel-3/mods.js — nu edita de mână; modifică mods.js și rulează din nou.
+// Nivelul jucabil, în blocuri (vezi docs/SPEC.md). Obiectele schimbate față de desen au `mod` (de ce) și `orig` (geometria fidelă).
 (function (root) {
   const LEVEL = {
-    name: 'Nivelul din desen',
+    slug: "nivel-3",
+    name: "Nivelul 3",
     speed: 10.386,
     startX: 0,
     finishX: 149,
@@ -199,6 +200,7 @@
       "Modificările de jucabilitate (cât mai mici) sunt marcate pe fiecare obiect cu `mod` (de ce) și `orig` (geometria fidelă); obiectele scoase sunt în `removed`. Verificat cu node tools/solve.js (fereastra fiecărei apăsări din cub ≥ 80 ms, culoar liber pentru navă ≥ 1.8 blocuri).",
     ],
   };
-  root.LEVEL = LEVEL;
+  root.LEVELS = root.LEVELS || {};
+  root.LEVELS["nivel-3"] = LEVEL;
   if (typeof module !== 'undefined' && module.exports) module.exports = LEVEL;
 })(typeof window !== 'undefined' ? window : globalThis);

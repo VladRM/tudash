@@ -5,7 +5,7 @@
  * se face cu sx()/sy() în funcție de cameră.
  *
  * API: window.GDRender = { V, create(canvas, level, sim) }
- *   const r = GDRender.create(canvas, LEVEL, sim);
+ *   const r = GDRender.create(canvas, LEVEL, sim);   // câte un renderer pe nivel (la schimbarea nivelului se face altul)
  *   r.resize();                  // la schimbarea dimensiunii ferestrei (se cheamă și automat)
  *   r.resetCamera(p);            // mută camera instantaneu la jucătorul p (la începutul unei încercări)
  *   r.frame(dt, view);           // actualizează efectele + camera și desenează un cadru
@@ -25,7 +25,7 @@
     CAM_DZ_BOTTOM: 2.4,      // ... și coboară doar când e la < 2.4 blocuri de jos
     CAM_EASE: 4.5,           // viteza de urmărire verticală (1/s)
     CAM_EASE_SHIP: 2.6,      // viteza cu care camera încadrează culoarul navei
-    SHIP_BAND: [0, 10],      // culoarul navei (podea, tavan)
+    SHIP_BAND: [0, 10],      // culoarul navei (podea, tavan) implicit; nivelul îl dă în shipBounds
     SHIP_CAM_LIFT: 0.4,      // în modul navă, ridică puțin încadrarea ca tavanul să nu stea sub bara de progres
     DPR_MAX: 2,              // limita pentru devicePixelRatio (performanță pe telefoane)
 
@@ -101,6 +101,8 @@
     const bitOf = {};
     for (const o of sim.orbs) bitOf[o.id] = o.bit;
     for (const o of sim.pads) bitOf[o.id] = o.bit;
+    // culoarul navei (podea, tavan) — din nivel, dacă îl are
+    const SHIP_BAND = level.shipBounds ? [level.shipBounds.floor, level.shipBounds.ceiling] : V.SHIP_BAND;
 
     // starea vizuală
     let W = 1, H = 1, dpr = 1, S = 40;     // dimensiuni CSS, scara (px / bloc)
@@ -128,7 +130,7 @@
     const viewW = () => W / S, viewH = () => H / S;
 
     // ─────────── cameră ───────────
-    function shipCamY() { return (V.SHIP_BAND[0] + V.SHIP_BAND[1]) / 2 + V.SHIP_CAM_LIFT - viewH() / 2; }
+    function shipCamY() { return (SHIP_BAND[0] + SHIP_BAND[1]) / 2 + V.SHIP_CAM_LIFT - viewH() / 2; }
     function cubeCamTarget(py, cur) {
       let t = cur;
       const top = t + viewH();
@@ -309,7 +311,7 @@
       }
       // tavanul navei (apare lin odată cu modul navă)
       if (modeMix > 0.01) {
-        const yc = sy(V.SHIP_BAND[1]);
+        const yc = sy(SHIP_BAND[1]);
         ctx.save();
         ctx.globalAlpha = modeMix;
         if (yc > 0) {
@@ -529,7 +531,7 @@
     function drawFinish() {
       const fx = level.finishX;
       if (fx == null || fx < camX - 3 || fx > camX + viewW() + 3) return;
-      const x = sx(fx), y0 = sy(0), y1 = sy(V.SHIP_BAND[1]);
+      const x = sx(fx), y0 = sy(0), y1 = sy(SHIP_BAND[1]);
       const pulse = Math.sin(time * 5) * 0.5 + 0.5;
       ctx.save();
       const g = ctx.createLinearGradient(x - S * 1.2, 0, x + S * 1.2, 0);
@@ -700,6 +702,7 @@
       const label = (text, color, size) => {
         ctx.font = `bold ${size}px ${V.FONT}`; ctx.fillStyle = color; ctx.fillText(text, 14, y); y += size + 6;
       };
+      if (v.levelName && v.phase !== 'start') label(v.levelName, 'rgba(255,255,255,0.9)', small ? 13 : 16);
       if (v.demo) label('Demo automat', '#ffe14a', small ? 14 : 17);
       if (v.practice) {
         label('Mod antrenament', V.CHECKPOINT, small ? 14 : 17);

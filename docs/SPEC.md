@@ -3,33 +3,56 @@
 Toate fișierele sunt JS simplu, încărcabil atât în browser cu `<script src>` (pagina se deschide direct ca `file://`, fără server, deci FĂRĂ `fetch`/module ES) cât și în Node cu `require`. Tiparul de export:
 
 ```js
-(function (root) { const X = {...}; root.NAME = X; if (typeof module !== 'undefined' && module.exports) module.exports = X; })(typeof window !== 'undefined' ? window : globalThis);
+(function (root) { const X = {...}; root.LEVELS = root.LEVELS || {}; root.LEVELS['<slug>'] = X; if (typeof module !== 'undefined' && module.exports) module.exports = X; })(typeof window !== 'undefined' ? window : globalThis);
 ```
+
+Datele pe niveluri stau în hărți globale (`window.TRANSCRIPTIONS`, `window.LEVELS`, `window.SOLUTIONS`, cheia = slug-ul nivelului), iar `window.LEVEL_INDEX` e lista nivelurilor construite.
 
 ## Structura proiectului
 
 ```
-geometry_dash_1.jpeg, geometry_dash_2.jpeg   desenele originale (nu se modifică)
-level/transcription.js   window.TRANSCRIPTION — transcrierea fidelă în pixeli din poze (+ toBlocks)
-level/level.js           window.LEVEL — nivelul jucabil, în blocuri (cu modificările marcate)
-level/solution.js        window.SOLUTION — generat de tools/solve.js (dovada că se poate termina)
-engine/physics.js        window.GDPhysics — fizica deterministă (folosită de joc ȘI de solver)
-tools/solve.js           node tools/solve.js -> scrie level/solution.js + raport în consolă
-tools/build_level.js     node tools/build_level.js -> generează level/level.js din transcriere + tabelul de modificări (MODS)
-mockup.html              mock-up-ul nestilizat
+drawings/nivel_<N>_<a|b|…>.jpeg   pozele desenelor (nu se modifică; stau mereu aici, nu în folderele nivelurilor)
+levels/index.js                   window.LEVEL_INDEX — [{ slug, name, order, drawings }], doar nivelurile construite;
+                                  ordinea în meniu = `order`, nu slug-ul (exportabil și în Node)
+levels/<slug>/transcription.js    window.TRANSCRIPTIONS['<slug>'] — transcrierea fidelă în pixeli din poze (+ toBlocks)
+levels/<slug>/mods.js             DOAR Node (CommonJS): modificările de jucabilitate + opțiunile nivelului
+levels/<slug>/level.js            window.LEVELS['<slug>'] — nivelul jucabil, în blocuri (generat, cu modificările marcate)
+levels/<slug>/solution.js         window.SOLUTIONS['<slug>'] — generat de tools/solve.js (dovada că se poate termina)
+engine/physics.js                 window.GDPhysics — fizica deterministă (folosită de joc ȘI de solver)
+tools/levels.js                   ajutoare Node comune (căi, index, listarea nivelurilor)
+tools/build_level.js              node tools/build_level.js <slug> | --all -> generează levels/<slug>/level.js
+tools/solve.js                    node tools/solve.js <slug> | --all -> scrie levels/<slug>/solution.js + raport în consolă
+mockup.html                       mock-up-ul nestilizat (?level=<slug>)
 ```
+
+`index.html` încarcă `levels/index.js` și apoi, explicit, câte o pereche de `<script>` pe nivel (`levels/<slug>/level.js`, `levels/<slug>/solution.js`) — un nivel nou are nevoie de două taguri noi acolo.
+
+Nivelul existent este **nivelul 3** (slug `nivel-3`, `order: 3`): `drawings/nivel_3_a.jpeg` = secțiunea cub, `drawings/nivel_3_b.jpeg` = secțiunea navă (`nivel_1_a/b.jpeg` sunt pozele unui viitor nivel 1, încă neconstruit).
+
+### `levels/<slug>/transcription.js`
+
+`window.TRANSCRIPTIONS['<slug>']` are câmpurile `slug`, `images[]`, `objects[]` și `toBlocks`. Câmpuri notabile în `images[]`:
+- `src` — calea pozei față de rădăcina proiectului (ex. `'drawings/nivel_3_a.jpeg'`);
+- `mode` — `'cube'` sau `'ship'`. Pe o foaie `'ship'`, obiectele desenate la mai puțin de 0.8 blocuri de tavan se lipesc de `shipBounds.ceiling`.
+
+Finalul nivelului = marginea din dreapta a obiectului `{ kind: 'portal', mode: 'finish' }` (golul porții finale).
+
+### `levels/<slug>/mods.js`
+
+Modul CommonJS (doar pentru unelte) care exportă: `name`, `speed`, `startX`, `shipBounds`, `extraX` (blocuri în plus lăsate înaintea unei foi, per imagine, ex. `{ img2: 2 }`), `mods` (tabelul de modificări, construit în fișier cu ajutorul `mods([...], {...})`), `notes`, `solverZones` (zonele secțiunii navă pentru raportul solverului) și, opțional, `finishX` (suprascrie finalul dedus din transcriere).
 
 ## Coordonate
 
 - Unitatea = 1 bloc. `x` crește spre dreapta, `y` crește în SUS, podeaua este `y = 0`.
 - Pentru obiecte dreptunghiulare `(x, y)` = colțul stânga-jos, `w`, `h` = dimensiuni.
-- Conversia din poză: `TRANSCRIPTION.toBlocks(imgId, px, py)` (pxPerBlockX = 29.333, pxPerBlockY = 44; img1 începe la x = 10, img2 la x = 80).
+- Conversia din poză: `TRANSCRIPTIONS['<slug>'].toBlocks(imgId, px, py)` (pxPerBlockX = 29.333, pxPerBlockY = 44; la nivelul 3: img1 începe la x = 10, img2 la x = 80).
 
-## `level/level.js` → `window.LEVEL`
+## `levels/<slug>/level.js` → `window.LEVELS['<slug>']`
 
 ```js
-LEVEL = {
-  name: 'Nivelul din desen',
+LEVELS['nivel-3'] = {
+  slug: 'nivel-3',
+  name: 'Nivelul 3',
   speed: 10.386,              // blocuri/secundă (viteza normală din GD)
   startX: 0,                  // jucătorul pornește cu colțul stânga-jos la (startX, 0), mod cub
   finishX: 149,               // (exemplu) trecerea de acest x (în mod oarecare, viu) = nivel terminat
@@ -56,7 +79,7 @@ Tipuri de obiecte (toate au `id` unic; `src` = id-ul din transcription.js de und
 Pas fix: **240 Hz** (`dt = 1/240`). Complet determinist (fără `Math.random`, fără timp real). API minim:
 
 ```js
-const sim = GDPhysics.create(LEVEL);        // pregătește indexul de obiecte
+const sim = GDPhysics.create(LEVEL);        // LEVEL = window.LEVELS['<slug>']; pregătește indexul de obiecte
 let s = GDPhysics.initialState(LEVEL);      // { x, y, vy, mode, grounded, dead, won, usedOrbs, ... } — obiect simplu, clonabil
 s = GDPhysics.step(sim, s, inputDown);      // un pas de 1/240 s; inputDown = butonul ținut apăsat (bool)
 GDPhysics.CONST                              // constantele de mai jos
@@ -85,10 +108,10 @@ Constante de pornire (asemănătoare GD; pot fi ajustate puțin dacă e nevoie, 
 - Ordinea într-un pas de cub: săritura (dacă era pe sol și butonul e ținut) → gravitație și mișcare → aterizare / moarte la blocuri → pad-uri → orburi → țepi → portaluri → final.
 - La schimbarea modului printr-un portal: `vy = 0`, `grounded = false`, `buffer = false`.
 
-## `level/solution.js` → `window.SOLUTION` (generat)
+## `levels/<slug>/solution.js` → `window.SOLUTIONS['<slug>']` (generat)
 
 ```js
-SOLUTION = {
+SOLUTIONS['nivel-3'] = {
   generatedAt: 'ISO date', levelHash: '…',
   fps: 240,
   holds: [[startStep, endStep], ...],      // intervale în care butonul e ținut (pași de 240 Hz)

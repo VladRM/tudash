@@ -1,5 +1,6 @@
-// Transcrierea FIDELĂ a celor două desene (coordonate în pixeli din pozele originale 2048x1536).
-// Nu conține nicio modificare de jucabilitate — aceea se face în level.js.
+// Nivelul 3 — transcrierea FIDELĂ a celor două desene (drawings/nivel_3_a.jpeg, drawings/nivel_3_b.jpeg;
+// coordonate în pixeli din pozele originale 2048x1536).
+// Nu conține nicio modificare de jucabilitate — acelea sunt în mods.js (aplicate de tools/build_level.js).
 //
 // Convenții:
 //  - px: x crește spre dreapta, y crește în JOS (ca în poză).
@@ -8,10 +9,14 @@
 //    exact cât are zona de zbor a navei în jocul original).
 //  - pxPerBlockX = 29.333 (= 44 / 1.5): desenele sunt "înghesuite" pe orizontală față de cât de lung e
 //    un salt (~4.6 blocuri lungime, ~2.1 înălțime), așa că întindem pe orizontală de 1.5x, uniform.
+//  - images[].src = calea pozei față de rădăcina proiectului.
+//  - images[].mode = modul de joc al foii ('cube' | 'ship'). Pe o foaie 'ship', obiectele desenate lângă
+//    tavan (la mai puțin de 0.8 blocuri de el) se lipesc de tavanul navei (shipBounds.ceiling din mods.js).
+//  - Finalul nivelului = marginea din dreapta a obiectului {kind:'portal', mode:'finish'} (golul porții finale).
 (function (root) {
   const images = [
-    { id: 'img1', src: 'geometry_dash_1.jpeg', widthPx: 2048, heightPx: 1536, floorPy: 1478, xOffset: 10, pxPerBlockX: 44 / 1.5, pxPerBlockY: 44 },
-    { id: 'img2', src: 'geometry_dash_2.jpeg', widthPx: 2048, heightPx: 1536, floorPy: 1445, xOffset: 80, pxPerBlockX: 44 / 1.5, pxPerBlockY: 44 },
+    { id: 'img1', src: 'drawings/nivel_3_a.jpeg', mode: 'cube', widthPx: 2048, heightPx: 1536, floorPy: 1478, xOffset: 10, pxPerBlockX: 44 / 1.5, pxPerBlockY: 44 },
+    { id: 'img2', src: 'drawings/nivel_3_b.jpeg', mode: 'ship', widthPx: 2048, heightPx: 1536, floorPy: 1445, xOffset: 80, pxPerBlockX: 44 / 1.5, pxPerBlockY: 44 },
   ];
 
   // kind:
@@ -137,7 +142,8 @@
     return { x: im.xOffset + px / im.pxPerBlockX, y: (im.floorPy - py) / im.pxPerBlockY };
   }
 
-  const T = { images, objects, image, toBlocks };
-  root.TRANSCRIPTION = T;
+  const T = { slug: 'nivel-3', images, objects, image, toBlocks };
+  root.TRANSCRIPTIONS = root.TRANSCRIPTIONS || {};
+  root.TRANSCRIPTIONS['nivel-3'] = T;
   if (typeof module !== 'undefined' && module.exports) module.exports = T;
 })(typeof window !== 'undefined' ? window : globalThis);

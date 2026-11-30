@@ -19,10 +19,16 @@
   .legend span { display: inline-block; margin-right: 14px; }
   .sw { display: inline-block; width: 12px; height: 12px; vertical-align: middle; margin-right: 3px; border: 1px solid #333; }
   .bad { color: #c00; font-weight: bold; }
+  #levelNav { margin: 4px 0 6px; }
+  #levelNav a { margin-left: 10px; }
 </style>
 </head>
 <body>
-<h2>Mock-up nivel — transcris din desenele copilului</h2>
+<h2><span id="title">Mock-up nivel</span> — transcris din desenele copilului</h2>
+<div id="levelNav">
+  <label>Nivelul: <select id="levelSel"></select></label>
+  <a id="playLink" href="index.html">joacă-l</a>
+</div>
 <div id="notices"></div>
 <div id="controls">
   <label><input type="checkbox" id="l_img" checked> Desenul original</label>
@@ -58,12 +64,21 @@
 <h3>Verificare</h3>
 <div id="verify"></div>
 
+<script src="levels/index.js"></script>
 <script>
-// Încărcare scripturi: ?stub=<cale> încarcă acel script în loc de level.js + solution.js (doar pentru teste)
+// Ce nivel: ?level=<slug> (implicit: primul din levels/index.js, după `order`).
+// Încărcare scripturi: levels/<slug>/transcription.js + level.js + solution.js;
+// ?stub=<cale> încarcă acel script în loc de level.js + solution.js (doar pentru teste; scriptul trebuie
+// să pună nivelul în window.LEVELS['<slug>'] și, opțional, soluția în window.SOLUTIONS['<slug>']).
 (function () {
   var q = new URLSearchParams(location.search), stub = q.get('stub');
-  var list = ['level/transcription.js'];
-  if (stub) list.push(stub); else list.push('level/level.js', 'level/solution.js');
+  var idx = (window.LEVEL_INDEX || []).slice().sort(function (a, b) { return a.order - b.order; });
+  var slug = q.get('level') || (idx[0] && idx[0].slug) || '';
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) slug = '';
+  window.__mockSlug = slug;
+  var dir = 'levels/' + slug + '/';
+  var list = slug ? [dir + 'transcription.js'] : [];
+  if (stub) list.push(stub); else if (slug) list.push(dir + 'level.js', dir + 'solution.js');
   window.__loadErr = [];
   list.forEach(function (s) {
     document.write('<script src="' + s + '" onerror="__loadErr.push(\'' + s + '\')"><\/script>');
@@ -72,13 +87,31 @@
 </script>
 <script>
 (function () {
-  var T = window.TRANSCRIPTION, L = window.LEVEL, S = window.SOLUTION;
+  var slug = window.__mockSlug, dir = 'levels/' + slug + '/';
+  var T = (window.TRANSCRIPTIONS || {})[slug], L = (window.LEVELS || {})[slug], S = (window.SOLUTIONS || {})[slug];
+  // compatibilitate: stub-urile vechi (de dinainte de nivelurile multiple) puneau direct window.LEVEL / window.SOLUTION
+  if (new URLSearchParams(location.search).get('stub')) { L = L || window.LEVEL; S = S || window.SOLUTION; }
   var $ = function (id) { return document.getElementById(id); };
   var notices = $('notices');
   function notice(t) { var d = document.createElement('div'); d.className = 'notice'; d.textContent = t; notices.appendChild(d); }
-  if (!T) { notice('Lipsește level/transcription.js — pagina nu poate desena transcrierea.'); T = { images: [], objects: [], toBlocks: function () { return { x: 0, y: 0 }; }, image: function () { return null; } }; }
-  if (!L) notice('Nivelul jucabil (level/level.js) nu a fost încă generat.');
-  if (!S) notice('Soluția (level/solution.js) nu a fost încă generată.');
+
+  // ---------- alegerea nivelului ----------
+  var idx = (window.LEVEL_INDEX || []).slice().sort(function (a, b) { return a.order - b.order; });
+  var entry = idx.filter(function (e) { return e.slug === slug; })[0];
+  var sel = $('levelSel');
+  idx.forEach(function (e) { var o = document.createElement('option'); o.value = e.slug; o.textContent = e.name + ' (' + e.slug + ')'; sel.appendChild(o); });
+  if (slug && !entry) { var o0 = document.createElement('option'); o0.value = slug; o0.textContent = slug + ' (nu e în levels/index.js)'; sel.appendChild(o0); }
+  sel.value = slug;
+  sel.addEventListener('change', function () { location.search = '?level=' + encodeURIComponent(sel.value); });
+  $('playLink').href = 'index.html?level=' + encodeURIComponent(slug);
+  var levelName = (entry && entry.name) || (L && L.name) || slug;
+  $('title').textContent = 'Mock-up ' + (levelName || 'nivel');
+  document.title = 'Tudash — mock-up ' + (levelName || 'nivel');
+
+  if (!slug) notice('Niciun nivel: levels/index.js e gol, iar ?level=<slug> lipsește sau e invalid.');
+  if (!T) { notice('Lipsește ' + dir + 'transcription.js — pagina nu poate desena transcrierea.'); T = { images: [], objects: [], toBlocks: function () { return { x: 0, y: 0 }; }, image: function () { return null; } }; }
+  if (!L) notice('Nivelul jucabil (' + dir + 'level.js) nu a fost încă generat (node tools/build_level.js ' + slug + ').');
+  if (!S) notice('Soluția (' + dir + 'solution.js) nu a fost încă generată (node tools/solve.js ' + slug + ').');
 
   var X0 = -2, X1 = (L ? L.finishX : 150) + 5, Y0 = -0.5, Y1 = 11.5;
   var PAD_B = 20; // loc pentru etichete x jos
@@ -416,7 +449,7 @@
   // ---------- verificare ----------
   var v = $('verify');
   function p(t, cls) { var d = document.createElement('div'); d.textContent = t; if (cls) d.className = cls; v.appendChild(d); }
-  if (!S || !S.report) p('Soluția nu a fost încă generată (level/solution.js lipsește sau nu are raport).');
+  if (!S || !S.report) p('Soluția nu a fost încă generată (' + dir + 'solution.js lipsește sau nu are raport).');
   else {
     var R = S.report;
     p('Terminabil: ' + (R.completable ? 'DA' : 'NU'), R.completable ? '' : 'bad');

@@ -1,88 +1,35 @@
-// node tools/build_level.js  ->  scrie level/level.js din level/transcription.js + tabelul MODS de mai jos.
+// node tools/build_level.js <slug>   (sau --all)
+//   -> scrie levels/<slug>/level.js din levels/<slug>/transcription.js + levels/<slug>/mods.js.
 //
 // Pașii:
 //  1) conversia fidelă: fiecare obiect din transcriere -> blocuri de joc (toBlocks), cu poziții
 //     aliniate la o grilă de 0.5 bloc; grupurile de țepi devin celule de 1 bloc (round(lățime));
-//     țepii se lipesc de suprafața pe care stau / de care atârnă.
-//  2) modificările de jucabilitate (MODS) — fiecare obiect schimbat primește `mod` (RO) și `orig`.
+//     țepii se lipesc de suprafața pe care stau / de care atârnă; pe foile navă (images[].mode = 'ship')
+//     obiectele de lângă tavan se lipesc de shipBounds.ceiling.
+//  2) modificările de jucabilitate (mods.js → MODS) — fiecare obiect schimbat primește `mod` (RO) și `orig`.
+//  3) finishX = marginea din dreapta a portalului {mode:'finish'} din transcriere (sau opțiunea finishX din mods.js).
+//
+// Nimic din acest fișier nu e specific unui nivel: tot ce ține de un nivel e în levels/<slug>/.
 'use strict';
 const fs = require('fs');
-const path = require('path');
-const T = require('../level/transcription.js');
+const L = require('./levels.js');
 
 const r05 = (v) => Math.round(v * 2) / 2;
 const r2 = (v) => Math.round(v * 100) / 100;
-const CEIL = 10;
-
-// ───────────── MODIFICĂRI DE JUCABILITATE ─────────────
-// cheie = id de obiect din level (ex. 'i1_s4_1') SAU id din transcriere (se aplică tuturor celulelor).
-//   dx, dy      deplasare (blocuri)
-//   set         câmpuri suprascrise (x, y, w, h)
-//   remove      motivul (obiectul trece în LEVEL.removed)
-//   mod         explicația (RO)
-const BASE_MODS = {};
-const mods = (ids, m) => ids.forEach((id) => { BASE_MODS[id] = Object.assign({}, m); });
-
-// ── secțiunea CUB (desenul 1) ──
-// pad → șirul de țepi → orb 1 → orb 2 → platforma lungă: saltul de pe pad (~6.3 blocuri lungime) nu ajungea
-// la orbul 1 destul de sus pentru restul lanțului
-mods(['i1_pad'], { dx: 1.5, mod: 'Pad-ul mutat cu 1.5 la dreapta, lipit de șirul de țepi: altfel saltul de pe pad nu ajungea la orbul 1.' });
-mods(['i1_s2'], { dx: 1, mod: 'Șirul de țepi de după pad mutat cu 1 la dreapta, împreună cu pad-ul.' });
-mods(['i1_orb1'], { set: { x: 26.5, y: 2 }, mod: 'Orbul 1 mutat cu 1.5 la stânga și 1 mai sus, ca saltul de pe pad să treacă prin el destul de sus pentru orbul 2.' });
-mods(['i1_orb2'], { set: { x: 30, y: 3.5 }, mod: 'Orbul 2 mutat cu 1 la stânga și 0.5 mai sus: din poziția desenată cubul nu ajungea pe platforma lungă.' });
-// orbul 3 → T 1 → T 2 → platforma din dreapta
-mods(['i1_s3_6'], { remove: 'Ultimul țep de pe stâlpul T 1: după orbul 3 cubul aterizează pe capătul barei T 1 și are nevoie de un pic de loc ca să sară pe T 2.' });
-mods(['i1_s4'], { remove: 'Țepii mici din stânga lui T 2 (un țep după conversie): erau exact unde aterizează cubul, iar săritura peste ei devenea imposibilă.' });
-mods(['i1_s5'], { dx: 0.5, mod: 'Țepii din dreapta lui T 2 mutați cu 0.5 la dreapta, ca săritura peste ei să ajungă comod pe platforma din dreapta (fereastra era ~40 ms).' });
-mods(['i1_slab2'], { set: { x: 64.5, w: 9 }, mod: 'Platforma din dreapta prelungită cu 0.5 spre stânga, pentru aterizarea de pe T 2.' });
-// capătul: țepii de la capătul platformei + țepii de la baza treptei + poarta (fereastra era ~50 ms)
-mods(['i1_slab3', 'i1_s8'], { dy: -0.5, mod: 'Coborât cu 0.5: săritura peste țepii de la capătul platformei și cei de la baza treptei era prea strâmtă (~50 ms).' });
-mods(['i1_step'], { set: { y: 3, h: 2 }, mod: 'Treapta prelungită cu 0.5 în jos, până la platforma de jos coborâtă.' });
-mods(['i1_gateBottom'], { set: { h: 3 }, mod: 'Partea de jos a porții coborâtă cu 0.5, la nivelul platformei de jos coborâte.' });
-mods(['i1_portal'], { set: { y: 3, h: 2.5 }, mod: 'Golul porții (portalul spre navă) începe cu 0.5 mai jos, odată cu partea de jos a porții.' });
-
-// ── secțiunea NAVĂ (desenul 2) ──
-// stâlpul 2: vârful era la ~1.5 blocuri deasupra țepilor de podea (culoar 1.5 cu nava cu tot)
-mods(['i2_p2b'], { set: { y: 5, h: 2.5 }, mod: 'Stâlpul 2 scurtat cu 1.5 jos: vârful lui era la ~1.5 blocuri de țepii de podea, iar nava trebuia apoi să urce brusc în tunel.' });
-mods(['i2_p2tip'], { dy: 1.5, mod: 'Vârful stâlpului 2 ridicat cu 1.5 (împreună cu stâlpul).' });
-// peretele de sus al tunelului + scara care urcă: tot peretele ridicat cu 1.5 (era la ~1.3 blocuri de peretele de jos)
-mods(['i2_tu1', 'i2_tu2', 'i2_tu3', 'i2_tu4', 'i2_tuBand', 'i2_tu5', 'i2_tu6', 'i2_tu7', 'i2_tu8'],
-  { dy: 1.5, mod: 'Peretele de sus al tunelului (cu scara lui) ridicat cu 1.5: tunelul era aproape închis (~0.7 blocuri liber pentru navă).' });
-mods(['i2_tu9'], { set: { y: 9, h: 1 }, mod: 'Ultima treaptă a scării ridicată cu 1.5 ca restul peretelui (tăiată la tavan).' });
-mods(['i2_tuSpikes', 'i2_tuSpikes2'], { dy: 1.5, mod: 'Țepii de sub peretele de sus ridicați cu 1.5, împreună cu peretele.' });
-// stâlpii din podea de la ieșirea din tunel: vârfurile atingeau scara de deasupra
-mods(['i2_P1'], { set: { h: 2.5 }, mod: 'Stâlpul 1 coborât cu 1: culoarul care urcă spre dreapta era închis.' });
-mods(['i2_P1tip'], { dy: -1, mod: 'Vârful stâlpului 1 coborât cu 1 (cu stâlpul).' });
-mods(['i2_P2'], { set: { h: 3 }, mod: 'Stâlpul 2 din podea coborât cu 2: vârful lui intra în scara de deasupra.' });
-mods(['i2_P2tip'], { dy: -2, mod: 'Vârfurile stâlpului 2 coborâte cu 2 (cu stâlpul).' });
-mods(['i2_P3'], { set: { h: 4 }, mod: 'Stâlpul 3 coborât cu 1: culoarul care urcă era prea strâmt.' });
-mods(['i2_P3tip'], { dy: -1, mod: 'Vârful stâlpului 3 coborât cu 1 (cu stâlpul).' });
-mods(['i2_P3arm', 'i2_P3post', 'i2_P3postTip'], { dy: -1.5, mod: 'Brațul stâlpului 3 coborât cu 1.5: vârful lui era la ~0.9 blocuri de țepii blocului din tavan.' });
-// cupa: vârfurile ei erau la ~1.4 blocuri de țepii mari din tavan
-mods(['i2_cupStem'], { set: { h: 4 }, mod: 'Piciorul cupei scurtat cu 1.5 (cupa coborâtă).' });
-mods(['i2_cupBar', 'i2_cupL', 'i2_cupR', 'i2_cupLtip', 'i2_cupRtip'], { dy: -1.5, mod: 'Cupa coborâtă cu 1.5: între vârfurile ei și țepii din tavan nava nu încăpea (~0.9 liber), iar coborârea de după ea spre dinți era prea abruptă.' });
-// structura mare atârnată: dinții erau la ~1–1.5 blocuri de țepii de podea
-mods(['i2_hCol'], { set: { y: 7, h: 3 }, mod: 'Structura atârnată ridicată cu 0.5 (coloana scurtată la tavan).' });
-mods(['i2_hBox'], { dy: 1, mod: 'Cutiuța din stânga structurii atârnate ridicată cu 1: coborârea abruptă de după cupă trecea razant pe sub ea.' });
-mods(['i2_hT1', 'i2_hT1tip', 'i2_hBody', 'i2_hT2', 'i2_hT2tip'], { dy: 0.5, mod: 'Structura atârnată ridicată cu 0.5, ca nava să treacă pe sub dinți.' });
-mods(['i2_hT3'], { set: { y: 4.5, h: 1.5 }, mod: 'Dintele 3 (cel mai lung) scurtat cu 1.5: vârful lui era la ~1 bloc de țepii de podea și mai jos decât vârful U-ului de imediat după el.' });
-mods(['i2_hT3tip'], { dy: 1.5, mod: 'Vârful dintelui 3 ridicat cu 1.5 (cu dintele).' });
-mods(['i2_uL', 'i2_uLtip'], { dx: 0.5, mod: 'Marginea stângă a U-ului mutată cu 0.5 la dreapta: vârful ei era chiar sub dintele 3 (culoar ~0.2).' });
-// poarta finală: golul desenat are ~1.8 blocuri; cu nava (0.6) rămânea prea puțin
-mods(['i2_gateBottom'], { set: { h: 4.5 }, mod: 'Partea de jos a porții finale coborâtă cu 0.5 (golul porții lărgit la 2.5).' });
-mods(['i2_gateTop'], { set: { y: 7, h: 3 }, mod: 'Partea de sus a porții finale ridicată cu 0.5 (golul porții lărgit la 2.5).' });
-
-// spațiu orizontal suplimentar adăugat între cele două desene (blocuri)
-const IMG2_EXTRA_X = 0;
 
 // ───────────── conversia ─────────────
-function conv(imgId, px, py) {
-  const b = T.toBlocks(imgId, px, py);
-  if (imgId === 'img2') b.x += IMG2_EXTRA_X;
-  return b;
-}
+// build(T, opts) — T = transcrierea, opts = exporturile din mods.js ({ mods, shipBounds, extraX, ... }).
+function build(T, opts) {
+  const MODS = opts.mods || {};
+  const extraX = opts.extraX || {};
+  const CEIL = (opts.shipBounds || { ceiling: 10 }).ceiling;
+  const conv = (imgId, px, py) => {
+    const b = T.toBlocks(imgId, px, py);
+    b.x += extraX[imgId] || 0;
+    return b;
+  };
+  const isShipSheet = (imgId) => (T.image(imgId) || {}).mode === 'ship';
 
-function build(MODS = BASE_MODS) {
   const blocks = [];   // blocurile convertite (pentru lipirea țepilor)
   const out = [];
   const removed = [];
@@ -97,7 +44,7 @@ function build(MODS = BASE_MODS) {
       } else {
         const a = conv(o.img, o.x1, o.y2), c = conv(o.img, o.x2, o.y1);
         x0 = r05(a.x); x1 = r05(c.x); y0 = r05(a.y); y1 = r05(c.y);
-        if (o.img === 'img2' && c.y >= CEIL - 0.8) y1 = CEIL;   // lipit de tavanul navei
+        if (isShipSheet(o.img) && c.y >= CEIL - 0.8) y1 = CEIL;   // lipit de tavanul navei
         if (x1 - x0 < 0.5) { const m = (a.x + c.x) / 2; x0 = r05(m - 0.25); x1 = x0 + 0.5; }
         if (y1 - y0 < 0.5) { const m = (a.y + c.y) / 2; y0 = r05(m - 0.25); y1 = y0 + 0.5; }
       }
@@ -136,7 +83,7 @@ function build(MODS = BASE_MODS) {
           base = tops.length ? Math.max(...tops) : a.y < 0.45 ? 0 : r05(a.y);
         } else {
           const bots = blocks.filter((b) => b.x < xc + 0.5 && xc - 0.5 < b.x + b.w && Math.abs(b.y - a.y) <= 1.6 && b.y + b.h >= a.y - 0.2).map((b) => b.y);
-          base = bots.length ? Math.min(...bots) : (o.img === 'img2' && a.y >= CEIL - 0.8) ? CEIL : r05(a.y);
+          base = bots.length ? Math.min(...bots) : (isShipSheet(o.img) && a.y >= CEIL - 0.8) ? CEIL : r05(a.y);
         }
         const ob = { id: n === 1 ? o.id : `${o.id}_${i + 1}`, type: 'spike', x: x0 + i,
           y: o.dir === 'up' ? base : base - (small ? 0.5 : 1), dir: o.dir, src: o.id };
@@ -191,53 +138,73 @@ function build(MODS = BASE_MODS) {
   return { objects, removed };
 }
 
-const NOTES = [
-  'Conversia din pixeli: 44 px = 1 bloc pe verticală; pe orizontală desenele sunt întinse de 1.5× (29.33 px = 1 bloc), pentru că săriturile din desen sunt „înghesuite” față de cât de lung e un salt real (~4.6 blocuri).',
-  'Am adăugat 10 blocuri de elan la început: jucătorul pornește de la x = 0, desenul 1 începe la x = 10, desenul 2 la x = 80.',
-  'Pozițiile sunt aliniate la o grilă de 0.5 bloc. Fiecare grup de țepi desenați devine round(lățime în blocuri) țepi de câte 1 bloc (țepii copilului sunt mai înguști decât un bloc); țepii desenați mai mici de ~0.6 bloc sunt „small”.',
-  'Platformele desenate ca linie („slab”) sunt blocuri subțiri de 0.5, cu fața de sus pe linie.',
-  'În secțiunea navă tavanul este solid la y = 10 (shipBounds); obiectele atârnate de tavanul desenat (care e la 9.3–10.1) sunt lipite de y = 10.',
-  'Golul porții din desenul 1 este portalul spre navă; golul porții finale din desenul 2 este finalul (finishX = 149, marginea lui din dreapta).',
-  'Liniile de tavan / dealuri sunt doar decor.',
-  'Modificările de jucabilitate (cât mai mici) sunt marcate pe fiecare obiect cu `mod` (de ce) și `orig` (geometria fidelă); obiectele scoase sunt în `removed`. Verificat cu node tools/solve.js (fereastra fiecărei apăsări din cub ≥ 80 ms, culoar liber pentru navă ≥ 1.8 blocuri).',
-];
+function finishXOf(T, opts) {
+  if (opts.finishX != null) return opts.finishX;
+  const f = T.objects.filter((o) => o.kind === 'portal' && o.mode === 'finish');
+  if (f.length !== 1) throw new Error(`transcrierea trebuie să aibă exact un obiect {kind:'portal', mode:'finish'} (are ${f.length}) sau mods.js să dea finishX`);
+  return Math.round(T.toBlocks(f[0].img, f[0].x2, 0).x + ((opts.extraX || {})[f[0].img] || 0));
+}
 
-function makeLevel(MODS = BASE_MODS) {
-  const { objects, removed } = build(MODS);
-  const finishX = Math.round(T.toBlocks('img2', 2020, 0).x + IMG2_EXTRA_X);
-  const notes = NOTES.slice();
-  if (IMG2_EXTRA_X) notes.push(`Am lăsat ${IMG2_EXTRA_X} blocuri în plus între cele două desene (erau foi separate), ca nava să aibă loc să se stabilizeze.`);
-  return { name: 'Nivelul din desen', speed: 10.386, startX: 0, finishX, shipBounds: { floor: 0, ceiling: 10 }, objects, removed, notes };
+// makeLevel(slug[, modsOverride]) — nivelul complet (obiect), fără să scrie nimic.
+function makeLevel(slug, modsOverride) {
+  const T = L.loadTranscription(slug);
+  const opts = L.loadMods(slug);
+  const MODS = modsOverride || opts.mods || {};
+  const { objects, removed } = build(T, Object.assign({}, opts, { mods: MODS }));
+  const notes = (opts.notes || []).slice();
+  for (const [imgId, n] of Object.entries(opts.extraX || {})) {
+    if (n) notes.push(`Am lăsat ${n} blocuri în plus înaintea foii ${imgId} (foile sunt separate), ca jucătorul să aibă loc să se stabilizeze.`);
+  }
+  return {
+    slug, name: opts.name || slug, speed: opts.speed != null ? opts.speed : 10.386, startX: opts.startX || 0,
+    finishX: finishXOf(T, opts), shipBounds: opts.shipBounds || { floor: 0, ceiling: 10 }, objects, removed, notes,
+  };
+}
+
+function writeLevel(slug) {
+  const lv = makeLevel(slug);
+  const entry = L.indexEntry(slug);
+  if (entry && entry.name !== lv.name) console.warn(`Atenție: numele din levels/index.js („${entry.name}”) diferă de cel din mods.js („${lv.name}”).`);
+  const q = (v) => JSON.stringify(v);
+  const lines = [];
+  lines.push(`// GENERAT de tools/build_level.js din levels/${slug}/transcription.js + levels/${slug}/mods.js — nu edita de mână; modifică mods.js și rulează din nou.`);
+  lines.push('// Nivelul jucabil, în blocuri (vezi docs/SPEC.md). Obiectele schimbate față de desen au `mod` (de ce) și `orig` (geometria fidelă).');
+  lines.push('(function (root) {');
+  lines.push('  const LEVEL = {');
+  lines.push(`    slug: ${q(lv.slug)},`);
+  lines.push(`    name: ${q(lv.name)},`);
+  lines.push(`    speed: ${lv.speed},`);
+  lines.push(`    startX: ${lv.startX},`);
+  lines.push(`    finishX: ${lv.finishX},`);
+  lines.push(`    shipBounds: { floor: ${lv.shipBounds.floor}, ceiling: ${lv.shipBounds.ceiling} },`);
+  lines.push('    objects: [');
+  for (const o of lv.objects) lines.push('      ' + q(o) + ',');
+  lines.push('    ],');
+  lines.push('    removed: [');
+  for (const o of lv.removed) lines.push('      ' + q(o) + ',');
+  lines.push('    ],');
+  lines.push('    notes: [');
+  for (const n of lv.notes) lines.push('      ' + q(n) + ',');
+  lines.push('    ],');
+  lines.push('  };');
+  lines.push('  root.LEVELS = root.LEVELS || {};');
+  lines.push(`  root.LEVELS[${q(slug)}] = LEVEL;`);
+  lines.push("  if (typeof module !== 'undefined' && module.exports) module.exports = LEVEL;");
+  lines.push("})(typeof window !== 'undefined' ? window : globalThis);");
+  const file = L.levelFile(slug, 'level.js');
+  fs.writeFileSync(file, lines.join('\n') + '\n');
+  console.log(`levels/${slug}/level.js: ${lv.objects.length} obiecte, ${lv.removed.length} scoase, ${lv.objects.filter((o) => o.mod).length} modificate, finishX = ${lv.finishX}`);
+  if (!entry) console.log(`  (nivelul nu e încă în levels/index.js — adaugă-l acolo și în index.html când e gata)`);
 }
 
 function main() {
-  const { objects, removed, notes, finishX } = makeLevel();
-  const lines = [];
-  lines.push('// GENERAT de tools/build_level.js din level/transcription.js — nu edita de mână; modifică MODS acolo și rulează din nou.');
-  lines.push('// Nivelul jucabil, în blocuri (vezi level/SPEC.md). Obiectele schimbate față de desen au `mod` (de ce) și `orig` (geometria fidelă).');
-  lines.push('(function (root) {');
-  lines.push('  const LEVEL = {');
-  lines.push(`    name: 'Nivelul din desen',`);
-  lines.push('    speed: 10.386,');
-  lines.push('    startX: 0,');
-  lines.push(`    finishX: ${finishX},`);
-  lines.push('    shipBounds: { floor: 0, ceiling: 10 },');
-  lines.push('    objects: [');
-  for (const o of objects) lines.push('      ' + JSON.stringify(o) + ',');
-  lines.push('    ],');
-  lines.push('    removed: [');
-  for (const o of removed) lines.push('      ' + JSON.stringify(o) + ',');
-  lines.push('    ],');
-  lines.push('    notes: [');
-  for (const n of notes) lines.push('      ' + JSON.stringify(n) + ',');
-  lines.push('    ],');
-  lines.push('  };');
-  lines.push('  root.LEVEL = LEVEL;');
-  lines.push("  if (typeof module !== 'undefined' && module.exports) module.exports = LEVEL;");
-  lines.push("})(typeof window !== 'undefined' ? window : globalThis);");
-  fs.writeFileSync(path.join(__dirname, '..', 'level', 'level.js'), lines.join('\n') + '\n');
-  console.log(`level/level.js: ${objects.length} obiecte, ${removed.length} scoase, ${objects.filter((o) => o.mod).length} modificate`);
+  const slugs = L.slugsFromArgs(process.argv.slice(2), {
+    usage: 'node tools/build_level.js <slug> | --all',
+    what: 'scrie levels/<slug>/level.js din transcription.js + mods.js',
+    needs: ['transcription.js', 'mods.js'],
+  });
+  for (const slug of slugs) writeLevel(slug);
 }
 
 if (require.main === module) main();
-module.exports = { build, makeLevel, BASE_MODS };
+module.exports = { build, makeLevel };

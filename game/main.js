@@ -5,39 +5,62 @@
  * cu interpolare între starea precedentă și cea curentă. Intrarea („butonul ținut") se citește
  * la fiecare pas de simulare.
  *
- * Pentru inspecție / teste: window.__game (stare, încercări, fază etc.).
+ * Nivelurile: toate cele din window.LEVELS (încărcate cu <script src> în index.html), în ordinea din
+ * window.LEVEL_INDEX (levels/index.js, câmpul `order`). Nivelul se alege pe ecranul de start
+ * („Alege nivelul") sau cu ?level=<slug>; ultimul ales e ținut minte (localStorage 'tudash.level').
+ *
+ * Pentru inspecție / teste: window.__game (stare, încercări, fază, slug, selectLevel etc.).
  */
 (function () {
   'use strict';
 
-  const P = window.GDPhysics, LEVEL = window.LEVEL, SOLUTION = window.SOLUTION;
+  const P = window.GDPhysics;
   const A = window.GDAudio, V = window.GDRender.V;
   const DT = P.CONST.DT;
   const MAX_FRAME_DT = 0.1;          // goluri mari între cadre (tab inactiv etc.) se taie la 100 ms
   const DEATH_DELAY = 0.9;           // secunde până la reluarea automată
-  const LS_BEST = 'nivelulDinDesen.best';
+  const LS_LEVEL = 'tudash.level';               // ultimul nivel ales
+  const lsBestKey = (slug) => 'tudash.best.' + slug;   // recordul (%) pe nivel, în modul normal
 
-  const sim = P.create(LEVEL);
   const canvas = document.getElementById('game');
-  const R = window.GDRender.create(canvas, LEVEL, sim);
   const $ = (id) => document.getElementById(id);
 
   // ─────────── localStorage (orice acces poate arunca: mod privat, file:// etc.) ───────────
   function lsGet(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { window.localStorage.setItem(k, v); } catch (e) { /* ignorăm */ } }
+  // migrare (o singură dată): înainte era un singur nivel, cu recordul în 'nivelulDinDesen.best'
+  if (lsGet(lsBestKey('nivel-3')) == null && lsGet('nivelulDinDesen.best') != null) lsSet(lsBestKey('nivel-3'), lsGet('nivelulDinDesen.best'));
+  const readBest = (slug) => Math.max(0, Math.min(100, Number(lsGet(lsBestKey(slug))) || 0));
+
+  // ─────────── nivelurile ───────────
+  // lista din levels/index.js (sortată după `order`), doar cu nivelurile chiar încărcate; nivelurile
+  // încărcate dar lipsă din index vin la final
+  const LEVELS = window.LEVELS || {}, SOLUTIONS = window.SOLUTIONS || {};
+  const levelList = (window.LEVEL_INDEX || []).filter((e) => LEVELS[e.slug]).slice().sort((a, b) => a.order - b.order)
+    .map((e) => ({ slug: e.slug, name: e.name || LEVELS[e.slug].name || e.slug, order: e.order }));
+  for (const slug of Object.keys(LEVELS)) {
+    if (!levelList.some((e) => e.slug === slug)) levelList.push({ slug, name: LEVELS[slug].name || slug, order: Infinity });
+  }
+  if (!levelList.length) throw new Error('Niciun nivel încărcat (window.LEVELS e gol) — vezi index.html.');
+
+  // nivelul curent (se schimbă doar din meniu, cu selectLevel)
+  let LEVEL, SOLUTION, sim, R, objById;
 
   // ─────────── starea jocului ───────────
   const game = {
     phase: 'start',        // 'start' | 'play' | 'dead' | 'paused' | 'won'
     pausedFrom: null,      // faza din care s-a intrat în pauză
-    state: P.initialState(LEVEL),
+    slug: null,            // nivelul curent (cheia din window.LEVELS)
+    levelName: '',
+    levels: levelList,     // [{ slug, name, order }] în ordinea din meniu
+    state: null,
     prev: null,            // starea de la pasul precedent (pentru interpolare)
     attempt: 0,            // numărul încercării curente (1, 2, ...)
     practice: false,
     demo: false,
     checkpoints: [],       // [{ state, rot, tilt }]
     hitboxes: false,
-    best: Math.max(0, Math.min(100, Number(lsGet(LS_BEST)) || 0)),   // cel mai bun % în modul normal
+    best: 0,               // cel mai bun % pe nivelul curent, în modul normal
     acc: 0,                // acumulatorul de timp al simulării
     deadTimer: 0,
     rot: 0, prevRot: 0,    // rotația cubului (grade, vizual)
@@ -45,8 +68,35 @@
     holdIdx: 0,            // cursor în SOLUTION.holds (demo)
     stepsThisAttempt: 0,
   };
-  game.prev = game.state;
   window.__game = game;    // pentru inspecție din consolă / teste automate
+
+  // încarcă nivelul `slug`: simulator, randare, stare, record; puncte de control și încercări de la zero
+  function setLevel(slug) {
+    LEVEL = LEVELS[slug];
+    SOLUTION = SOLUTIONS[slug] || null;
+    sim = P.create(LEVEL);
+    R = window.GDRender.create(canvas, LEVEL, sim);
+    objById = {};
+    for (const o of LEVEL.objects) objById[o.id] = o;
+    game.slug = slug;
+    game.levelName = (levelList.find((e) => e.slug === slug) || {}).name || LEVEL.name || slug;
+    game.best = readBest(slug);
+    game.practice = false; game.demo = false; game.checkpoints = []; game.attempt = 0;
+    game.state = game.prev = P.initialState(LEVEL);
+    game.rot = game.prevRot = 0; game.tilt = game.prevTilt = 0;
+    game.acc = 0; game.holdIdx = 0; game.stepsThisAttempt = 0;
+    R.resetCamera(game.state);
+  }
+  // alegerea din meniu (doar pe ecranul de start); remember = ține minte alegerea
+  function selectLevel(slug, remember) {
+    if (!LEVELS[slug] || game.phase !== 'start') return false;
+    if (slug !== game.slug) setLevel(slug);
+    if (remember) lsSet(LS_LEVEL, slug);
+    updateStartScreen();
+    draw(0);
+    return true;
+  }
+  game.selectLevel = (slug) => selectLevel(slug, true);
 
   // ─────────── intrări ───────────
   const HOLD_KEYS = new Set(['Space', 'ArrowUp', 'KeyW']);
@@ -61,6 +111,7 @@
   function inputFor(s) {
     if (game.demo) {
       // demo: butonul e ținut la pasul i dacă i ∈ [start, end) pentru vreun interval din SOLUTION.holds
+      if (!SOLUTION) return false;
       const holds = SOLUTION.holds, i = s.step;
       while (game.holdIdx < holds.length && holds[game.holdIdx][1] <= i) game.holdIdx++;
       return game.holdIdx < holds.length && holds[game.holdIdx][0] <= i;
@@ -96,8 +147,16 @@
       case 'Escape': case 'KeyP':
         if (game.phase === 'paused') resume();
         else if (game.phase === 'play' || game.phase === 'dead') pause();
+        else if (game.phase === 'won' && c === 'Escape') toMenu();
         break;
-      case 'KeyA': if (game.phase === 'start') startGame(true); break;
+      case 'ArrowLeft': case 'ArrowRight':
+        // pe ecranul de start: nivelul anterior / următor
+        if (game.phase === 'start') {
+          const i = levelList.findIndex((e) => e.slug === game.slug) + (c === 'ArrowLeft' ? -1 : 1);
+          if (i >= 0 && i < levelList.length) { selectLevel(levelList[i].slug, true); A.sfx('ui'); }
+        }
+        break;
+      case 'KeyA': if (game.phase === 'start' && SOLUTION) startGame(true); break;
       case 'KeyC': if (!game.demo && (game.phase === 'play' || game.phase === 'paused' || game.phase === 'dead')) togglePractice(); break;
       case 'KeyZ': placeCheckpoint(); break;
       case 'KeyX': removeCheckpoint(); break;
@@ -136,7 +195,7 @@
 
   // ─────────── fluxul jocului ───────────
   function startGame(demo) {
-    game.demo = !!demo;
+    game.demo = !!demo && !!SOLUTION;
     game.practice = false;
     game.checkpoints = [];
     game.attempt = 0;
@@ -181,6 +240,7 @@
     R.flash(0.5);
     if (!game.practice && !game.demo) saveBest(100);
     $('pauseBtn').hidden = true;
+    $('winLevel').textContent = game.levelName;
     $('winAttempts').textContent = 'Încercări: ' + game.attempt;
     $('winMode').textContent = game.demo ? 'Demo automat' : game.practice ? 'Mod antrenament' : '';
     $('winBest').textContent = game.best > 0 ? 'Cel mai bun (mod normal): ' + Math.floor(game.best) + '%' : '';
@@ -191,7 +251,7 @@
 
   function saveBest(pct) {
     pct = Math.floor(pct);
-    if (pct > game.best) { game.best = pct; lsSet(LS_BEST, String(pct)); }
+    if (pct > game.best) { game.best = pct; lsSet(lsBestKey(game.slug), String(pct)); }
   }
 
   function pause() {
@@ -239,8 +299,6 @@
   const progressOf = (s) => Math.max(0, Math.min(1, (s.x - (LEVEL.startX || 0)) / (LEVEL.finishX - (LEVEL.startX || 0))));
 
   // ─────────── un pas de simulare + efectele lui ───────────
-  const objById = {};
-  for (const o of LEVEL.objects) objById[o.id] = o;
   const ROT_STEP = V.ROT_SPEED * DT;
 
   function tick() {
@@ -324,7 +382,7 @@
       tilt: game.prevTilt + (game.tilt - game.prevTilt) * a,
       used: s.used, attempt: game.attempt, practice: game.practice, demo: game.demo,
       checkpoints: game.practice ? game.checkpoints.map((c) => c.state) : null,
-      hitboxes: game.hitboxes, progress: progressOf(s), muted: A.isMuted(),
+      hitboxes: game.hitboxes, progress: progressOf(s), muted: A.isMuted(), levelName: game.levelName,
     });
   }
 
@@ -344,7 +402,7 @@
   function updatePauseMenu() {
     $('practiceBtn').textContent = game.practice ? 'Ieși din antrenament (C)' : 'Mod antrenament (C)';
     $('practiceBtn').hidden = game.demo;
-    $('pauseInfo').textContent = 'Încercarea ' + game.attempt + ' · ' + Math.floor(progressOf(game.state) * 100) + '%';
+    $('pauseInfo').textContent = game.levelName + ' · Încercarea ' + game.attempt + ' · ' + Math.floor(progressOf(game.state) * 100) + '%';
   }
   function updateMuteButton() {
     const m = A.isMuted();
@@ -353,15 +411,42 @@
     $('menuMuteBtn').classList.toggle('off', m);
     $('menuMuteBtn').setAttribute('aria-pressed', String(m));
   }
+  // „Alege nivelul": câte un card pe nivel (nume, record, bifă dacă e terminat)
+  const levelBtns = {};
+  function buildLevelPicker() {
+    const box = $('levelList');
+    for (const e of levelList) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'lvl';
+      b.setAttribute('role', 'radio');
+      b.innerHTML = '<span class="lvl-check" aria-hidden="true">✓</span><span class="lvl-name"></span>' +
+        '<span class="bar"><i></i></span><span class="lvl-best"></span>';
+      b.querySelector('.lvl-name').textContent = e.name;
+      b.addEventListener('click', (ev) => { ev.stopPropagation(); anyGesture(); A.sfx('ui'); ev.currentTarget.blur(); selectLevel(e.slug, true); });
+      b.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+      box.appendChild(b);
+      levelBtns[e.slug] = b;
+    }
+  }
   function updateStartScreen() {
-    const b = game.best > 0 ? Math.floor(game.best) : 0;
-    $('bestWrap').hidden = !b;
-    $('startBest').textContent = b + '%';
-    $('bestBar').style.width = Math.min(100, b) + '%';
+    for (const e of levelList) {
+      const b = levelBtns[e.slug];
+      if (!b) continue;
+      const best = e.slug === game.slug ? Math.floor(game.best) : Math.floor(readBest(e.slug));
+      const sel = e.slug === game.slug;
+      b.classList.toggle('sel', sel);
+      b.classList.toggle('done', best >= 100);
+      b.setAttribute('aria-checked', String(sel));
+      b.querySelector('.bar i').style.width = Math.min(100, best) + '%';
+      b.querySelector('.lvl-best').textContent = best >= 100 ? 'Terminat!' : best > 0 ? 'Record: ' + best + '%' : 'Nejucat încă';
+    }
+    $('demoBtn').disabled = !SOLUTION;
+    $('origLink').href = 'mockup.html?level=' + encodeURIComponent(game.slug);
   }
   function toMenu() {
     A.stopMusic();
-    game.phase = 'start'; game.demo = false; game.practice = false; game.checkpoints = [];
+    game.phase = 'start'; game.demo = false; game.practice = false; game.checkpoints = []; game.attempt = 0;
     game.state = game.prev = P.initialState(LEVEL);
     game.rot = game.prevRot = 0; game.tilt = game.prevTilt = 0;
     R.clearFx(); R.resetCamera(game.state);
@@ -400,11 +485,20 @@
   window.addEventListener('orientationchange', () => setTimeout(() => { R.resize(); draw(0); }, 100));
 
   // ─────────── pornire ───────────
+  // nivelul: ?level=<slug> > ultimul ales > primul din listă
+  let auto = false, urlLevel = null;
+  try {
+    const q = new URLSearchParams(window.location.search);
+    auto = q.get('auto') === '1';
+    urlLevel = q.get('level');
+  } catch (e) { auto = /[?&]auto=1\b/.test(String(window.location.search)); }
+  if (urlLevel && !LEVELS[urlLevel]) console.warn('Tudash: nivel necunoscut în ?level=: ' + urlLevel);
+  const saved = lsGet(LS_LEVEL);
+  setLevel(LEVELS[urlLevel] ? urlLevel : LEVELS[saved] ? saved : levelList[0].slug);
+  buildLevelPicker();
   updateMuteButton();
   updateStartScreen();
-  let auto = false;
-  try { auto = new URLSearchParams(window.location.search).get('auto') === '1'; } catch (e) { auto = /[?&]auto=1\b/.test(String(window.location.search)); }
-  if (auto) startGame(true);
+  if (auto && SOLUTION) startGame(true);
   else { R.resetCamera(game.state); showOverlay('start'); }
   draw(0);   // primul cadru imediat (fundalul apare și înainte de primul requestAnimationFrame)
   requestAnimationFrame((t) => { last = t; requestAnimationFrame(frame); });

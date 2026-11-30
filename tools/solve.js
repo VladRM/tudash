@@ -1,7 +1,12 @@
-// node tools/solve.js
+// node tools/solve.js <slug>   (sau --all)
 //
-// Dovedește că nivelul (level/level.js) se poate termina cu fizica din engine/physics.js și scrie
-// level/solution.js (window.SOLUTION, vezi level/SPEC.md) + un raport în consolă.
+// Dovedește că nivelul (levels/<slug>/level.js) se poate termina cu fizica din engine/physics.js și scrie
+// levels/<slug>/solution.js (window.SOLUTIONS['<slug>'], vezi docs/SPEC.md) + un raport în consolă.
+// Zonele raportului pentru secțiunea navă vin din levels/<slug>/mods.js (solverZones), dacă există.
+//
+// Reglaje pe bucăți (doar cu un singur nivel; ATENȚIE: rescriu solution.js cu o soluție parțială):
+//   UNTIL=<x> node tools/solve.js <slug>         consideră câștigat la x
+//   START='x,y,mode' node tools/solve.js <slug>  pornește din acea stare
 //
 // Metoda:
 //  1) Baleiere înainte a mulțimii de stări accesibile. x depinde doar de timp, deci stările de la același
@@ -21,6 +26,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 const ROOT = path.join(__dirname, '..');
+const L = require('./levels.js');
 const P = require(path.join(ROOT, 'engine', 'physics.js'));
 const C = P.CONST;
 const K = 4;                      // pași pe decizie (240 Hz / 4 = 60 Hz)
@@ -32,6 +38,7 @@ const WINDOW_TARGET = 80;         // ms
 //   until: x   consideră câștigat când x ≥ valoarea dată
 //   start: 'x,y,mode'   pornește din starea dată (în aer, vy = 0)
 //   center: false       nu mai mută apăsările în mijlocul ferestrelor
+//   zones: [[nume, [id-uri din transcriere]], ...]   zonele raportului pentru secțiunea navă
 function analyze(LEVEL, opts = {}) {
   const sim = P.create(LEVEL);
   if (opts.until != null) sim.finishX = opts.until;
@@ -377,16 +384,7 @@ function analyze(LEVEL, opts = {}) {
   const shipMinDist = Math.min(...shipSamples.map(({ s, c }) => Math.min(c.hi - s.y, s.y - c.lo)));
 
   // zonele cerute în desen (pentru raport)
-  const ZONES = [
-    ['Stâlpul 1 (vârf) / țepii de podea', ['i2_p1tip', 'i2_p1', 'i2_f1', 'i2_c1']],
-    ['Stâlpul 2 (vârf) / țepii de podea', ['i2_p2tip', 'i2_p2b', 'i2_f2', 'i2_c2']],
-    ['Tunelul', ['i2_tuSpikes', 'i2_tlSpikes', 'i2_tu1', 'i2_tu2', 'i2_tu3', 'i2_tu4', 'i2_tuBand', 'i2_tlBand', 'i2_tl1', 'i2_tl2']],
-    ['Culoarul care urcă (scara de sus / stâlpii P1-P3)', ['i2_tuSpikes2', 'i2_tu5', 'i2_tu6', 'i2_tu7', 'i2_tu8', 'i2_tu9', 'i2_P1tip', 'i2_P2tip', 'i2_P3tip', 'i2_P3postTip', 'i2_P1', 'i2_P2', 'i2_P3', 'i2_P3arm', 'i2_P3post', 'i2_ceilBlockSpikes', 'i2_ceilBlock']],
-    ['Cupa / țepii din tavan', ['i2_cupLtip', 'i2_cupRtip', 'i2_cupL', 'i2_cupR', 'i2_c3', 'i2_c4']],
-    ['Cei trei dinți / țepii de podea', ['i2_hT1tip', 'i2_hT2tip', 'i2_hT3tip', 'i2_hT1', 'i2_hT2', 'i2_hT3', 'i2_f3', 'i2_f4', 'i2_hBox', 'i2_c5']],
-    ['U-ul mic / candelabrul', ['i2_uLtip', 'i2_uRtip', 'i2_uL', 'i2_uR', 'i2_uBar', 'i2_chSpikes', 'i2_chBall']],
-    ['Poarta finală', ['i2_gateTop', 'i2_gateBottom']],
-  ];
+  const ZONES = opts.zones || [];
   const zoneReport = ZONES.map(([name, srcs]) => {
     const ps = pairList.filter((p) => srcs.includes(p.above) || srcs.includes(p.below));
     if (!ps.length) return { name, minRoom: null };
@@ -413,13 +411,38 @@ function analyze(LEVEL, opts = {}) {
 }
 
 function main() {
-const LEVEL = require(path.join(ROOT, 'level', 'level.js'));
-const A = analyze(LEVEL, { until: process.env.UNTIL ? Number(process.env.UNTIL) : undefined, start: process.env.START });
+  const slugs = L.slugsFromArgs(process.argv.slice(2), {
+    usage: 'node tools/solve.js <slug> | --all      (opțional: UNTIL=<x>, START=\'x,y,mode\')',
+    what: 'citește levels/<slug>/level.js, scrie levels/<slug>/solution.js',
+    needs: ['level.js'],
+  });
+  if ((process.env.UNTIL || process.env.START) && slugs.length > 1) {
+    console.error('UNTIL / START merg doar cu un singur nivel.');
+    process.exit(1);
+  }
+  let ok = true;
+  for (const slug of slugs) {
+    if (slugs.length > 1) console.log(`\n════════ ${slug} ════════`);
+    ok = solveLevel(slug) && ok;
+  }
+  if (!ok) process.exit(1);
+}
+
+function solveLevel(slug) {
+const LEVEL = L.loadLevel(slug);
+const levelPath = L.levelFile(slug, 'level.js');
+const solPath = L.levelFile(slug, 'solution.js');
+const solRel = `levels/${slug}/solution.js`;
+let zones = [];
+try { zones = L.loadMods(slug).solverZones || []; } catch (e) { /* fără mods.js: fără zone */ }
+const partial = !!(process.env.UNTIL || process.env.START);
+if (partial) console.warn(`ATENȚIE: UNTIL/START dau o soluție PARȚIALĂ, care rescrie ${solRel}. La final rulează din nou fără ele.`);
+const A = analyze(LEVEL, { until: process.env.UNTIL ? Number(process.env.UNTIL) : undefined, start: process.env.START, zones });
 if (!A.completable) {
   const f = A.furthest;
   console.log('NIVELUL NU SE POATE TERMINA. Cel mai departe: x = %s (%s), %d stări, y între %s și %s',
     f.x.toFixed(2), f.mode, f.n, f.yMin.toFixed(2), f.yMax.toFixed(2));
-  process.exit(1);
+  return false;
 }
 const { SWEEP, t0, inp, states, windows, eventOf, holdsOf, pairList, hazardPairs, shipMinClearance, shipMinClearanceAll,
   shipMinDist, zoneReport, needUp, needDown, vyUsedUp, vyUsedDown } = A;
@@ -456,7 +479,7 @@ const tightest = pressEvents.slice().sort((a, b) => a.windowMs - b.windowMs).sli
   note: `${e.kind === 'jump' ? 'săritură' : 'orb ' + e.id} la x ≈ ${e.x.toFixed(1)}: ${e.windowFromMs} … +${e.windowToMs} ms față de apăsarea din soluție`,
 }));
 
-const levelSrc = fs.readFileSync(path.join(ROOT, 'level', 'level.js'), 'utf8');
+const levelSrc = fs.readFileSync(levelPath, 'utf8');
 const physSrc = fs.readFileSync(path.join(ROOT, 'engine', 'physics.js'), 'utf8');
 const SOLUTION = {
   generatedAt: new Date().toISOString(),
@@ -487,11 +510,12 @@ const SOLUTION = {
     ],
   },
 };
-const out = '// GENERAT de tools/solve.js — nu edita de mână.\n' +
+const out = `// GENERAT de tools/solve.js din levels/${slug}/level.js — nu edita de mână.\n` +
   '(function (root) {\n  const SOLUTION = ' + JSON.stringify(SOLUTION) + ';\n' +
-  "  root.SOLUTION = SOLUTION;\n  if (typeof module !== 'undefined' && module.exports) module.exports = SOLUTION;\n" +
+  `  root.SOLUTIONS = root.SOLUTIONS || {};\n  root.SOLUTIONS[${JSON.stringify(slug)}] = SOLUTION;\n` +
+  "  if (typeof module !== 'undefined' && module.exports) module.exports = SOLUTION;\n" +
   "})(typeof window !== 'undefined' ? window : globalThis);\n";
-fs.writeFileSync(path.join(ROOT, 'level', 'solution.js'), out);
+fs.writeFileSync(solPath, out);
 
 // ───────────── raportul ─────────────
 const pad = (s, n) => String(s).padEnd(n);
@@ -516,7 +540,8 @@ for (const p of pairList) {
 }
 console.log(`\nshipMinClearance (cu țepi): ${shipMinClearance.toFixed(2)} blocuri (țintă ≥ ${SHIP_ROOM_TARGET}); cu tot cu culoarele dintre blocuri: ${shipMinClearanceAll.toFixed(2)}; traseul trece la min ${shipMinDist.toFixed(2)} de un obstacol`);
 console.log(`Pante impuse de geometrie: urcare ${needUp.v.toFixed(2)} b/s (limită ${C.SHIP_VMAX_UP}, x ${(needUp.x0 || 0).toFixed(1)}→${(needUp.x1 || 0).toFixed(1)}), coborâre ${needDown.v.toFixed(2)} b/s (limită ${C.SHIP_VMAX_DOWN}, x ${(needDown.x0 || 0).toFixed(1)}→${(needDown.x1 || 0).toFixed(1)}); traseul folosește max +${vyUsedUp.toFixed(2)} / −${vyUsedDown.toFixed(2)}`);
-console.log(`\nScris: level/solution.js (${(out.length / 1024).toFixed(0)} KB)`);
+console.log(`\nScris: ${solRel} (${(out.length / 1024).toFixed(0)} KB)${partial ? ' — PARȚIAL (UNTIL/START)' : ''}`);
+return true;
 }
 
 if (require.main === module) main();

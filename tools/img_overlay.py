@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
-"""Desenează transcrierea (level/transcription.js) PESTE pozele originale, ca să verifici că
-fiecare obiect transcris stă exact peste ce a desenat copilul. Scrie câte un PNG pe imagine
+"""Desenează transcrierea unui nivel (levels/<slug>/transcription.js) PESTE pozele originale, ca să
+verifici că fiecare obiect transcris stă exact peste ce a desenat copilul. Scrie câte un PNG pe imagine
 (doar banda de jos a pozei, unde e nivelul).
 
 Necesită Pillow și node (transcrierea e citită prin node).
 
-    python tools/img_overlay.py OUT_DIR [CALE_TRANSCRIERE] [Y_SUS]
+    python tools/img_overlay.py SLUG_SAU_CALE OUT_DIR [Y_SUS]
+
+SLUG_SAU_CALE = slug-ul nivelului (ex. nivel-3 → levels/nivel-3/transcription.js) sau calea unui
+fișier de transcriere. Pozele (images[].src) sunt căi față de rădăcina proiectului (ex. drawings/...).
+
+Exemplu:
+    python tools/img_overlay.py nivel-3 /tmp/overlay      # scrie overlay_img1.png, overlay_img2.png
 
 Culori: albastru = block, verde = slab, roșu = țepi, portocaliu = orb, magenta = pad,
 violet = portal, turcoaz = linie decorativă.
@@ -20,18 +26,24 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def main():
-    if len(sys.argv) < 2:
+    if len(sys.argv) < 3:
         print(__doc__)
         sys.exit(1)
-    out_dir = sys.argv[1]
-    tr_path = os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else os.path.join(ROOT, 'level', 'transcription.js')
+    which, out_dir = sys.argv[1], sys.argv[2]
+    if os.path.isfile(which):
+        tr_path = os.path.abspath(which)
+    else:
+        tr_path = os.path.join(ROOT, 'levels', which, 'transcription.js')
+        if not os.path.isfile(tr_path):
+            print('Nu găsesc transcrierea: %s (nici fișier, nici levels/%s/transcription.js)' % (which, which))
+            sys.exit(1)
     y_top = int(sys.argv[3]) if len(sys.argv) > 3 else 950
     data = json.loads(subprocess.check_output(
         ['node', '-e', 'const T=require(process.argv[1]);console.log(JSON.stringify({images:T.images,objects:T.objects}))', tr_path]))
     os.makedirs(out_dir, exist_ok=True)
     tr_dir = os.path.dirname(tr_path)
     for img in data['images']:
-        # pozele sunt căutate lângă rădăcina proiectului, apoi lângă transcriere
+        # pozele sunt căutate față de rădăcina proiectului, apoi lângă transcriere
         src = next(p for p in [os.path.join(ROOT, img['src']), os.path.join(tr_dir, img['src'])] if os.path.exists(p))
         im = Image.open(src).convert('RGB')
         d = ImageDraw.Draw(im)

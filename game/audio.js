@@ -6,7 +6,7 @@
 (function () {
   'use strict';
 
-  var MUTE_KEY = 'nivelulDinDesen.muted';
+  var MUTE_KEY = 'tudash.muted';
   var BPM = 130;
   var BEAT = 60 / BPM;          // durata unui timp (s)
   var STEP = BEAT / 4;          // 16-th note
@@ -17,7 +17,12 @@
 
   // ---- stare mute (citita la incarcare) ----
   var muted = false;
-  try { muted = localStorage.getItem(MUTE_KEY) === '1'; } catch (e) { muted = false; }
+  try {
+    // migrare (o singură dată) de la cheia veche, de când jocul avea un singur nivel
+    var old = localStorage.getItem('nivelulDinDesen.muted');
+    if (localStorage.getItem(MUTE_KEY) == null && old != null) localStorage.setItem(MUTE_KEY, old);
+    muted = localStorage.getItem(MUTE_KEY) === '1';
+  } catch (e) { muted = false; }
 
   // ---- stare audio ----
   var ctx = null, master = null, musicBus = null, sfxBus = null, noiseBuf = null;
