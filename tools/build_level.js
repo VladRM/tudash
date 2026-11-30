@@ -116,8 +116,14 @@ function build(T, opts) {
     const orig = {};
     for (const k of ['x', 'y', 'w', 'h']) if (k in ob) orig[k] = ob[k];
     const nb = Object.assign({}, ob);
-    if (m.dx) nb.x = r2(nb.x + m.dx);
-    if (m.dy) nb.y = r2(nb.y + m.dy);
+    if (ob.type === 'deco') {
+      // decorul n-are x/y: dx/dy mută toate punctele liniei
+      orig.points = ob.points;
+      nb.points = ob.points.map(([x, y]) => [r2(x + (m.dx || 0)), r2(y + (m.dy || 0))]);
+    } else {
+      if (m.dx) nb.x = r2(nb.x + m.dx);
+      if (m.dy) nb.y = r2(nb.y + m.dy);
+    }
     if (m.set) Object.assign(nb, m.set);
     if (m.dh) nb.h = r2(nb.h + m.dh);
     nb.mod = m.mod;

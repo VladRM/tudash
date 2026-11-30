@@ -23,6 +23,9 @@ mods(['i1_bspike'], { dx: 0.5, mod: 'Țepul de pe rândul de pătrățele mutat 
 mods(['i1_orb1'], { dx: 0.5, mod: 'Orbul de deasupra țepilor de pe platforma 1 mutat cu 0.5 la dreapta: din locul desenat apăsarea pe orb avea doar ~80 ms.' });
 // platforma 2 → platforma 3: după țepii platformei 2 rămânea ~1.5 blocuri până la marginea platformei 3 (care e deasupra)
 mods(['i1_orb2'], { dx: -1, mod: 'Orbul de la capătul platformei 2 mutat cu 1 la stânga, deasupra ultimului țep: altfel cubul trebuia să aterizeze după țepi și să sară imediat spre orb, cu o fereastră de ~4 ms (platforma 3 începe chiar deasupra capătului platformei 2).' });
+// poarta din aer (portalul spre navă): după ultimul orb cubul abia îi atingea marginea de jos
+mods(['i1_portal'], { dy: -2.2, mod: 'Portalul spre navă coborât cu 2.2 (~73% din înălțimea lui): după ultimul orb cubul abia atingea marginea de jos a porții; acum nava trece prin mijlocul ei.' });
+mods(['i1_gateTop', 'i1_gateBottom', 'i1_gateBar'], { dy: -2.2, mod: 'Desenul porții coborât cu 1.2, odată cu portalul.' });
 
 // ───────────── NOTE GENERALE (apar în LEVEL.notes și în mock-up) ─────────────
 const NOTES = [
