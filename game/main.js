@@ -30,6 +30,20 @@
   function lsSet(k, v) { try { window.localStorage.setItem(k, v); } catch (e) { /* ignorăm */ } }
   // migrare (o singură dată): înainte era un singur nivel, cu recordul în 'nivelulDinDesen.best'
   if (lsGet(lsBestKey('nivel-3')) == null && lsGet('nivelulDinDesen.best') != null) lsSet(lsBestKey('nivel-3'), lsGet('nivelulDinDesen.best'));
+  // migrare (o singură dată): nivelurile 1 și 2 și-au schimbat locurile (cel cu monstrul e acum Nivelul 1, cel cu
+  // culoarul de valuri e Nivelul 2), deci recordurile și ultimul nivel ales se mută odată cu conținutul lor
+  try {
+    if (lsGet('tudash.swap12') == null) {
+      const b1 = lsGet(lsBestKey('nivel-1')), b2 = lsGet(lsBestKey('nivel-2'));
+      const put = (k, v) => { try { if (v == null) window.localStorage.removeItem(k); else window.localStorage.setItem(k, v); } catch (e) { /* ignorăm */ } };
+      put(lsBestKey('nivel-1'), b2);
+      put(lsBestKey('nivel-2'), b1);
+      const last = lsGet(LS_LEVEL);
+      if (last === 'nivel-1') lsSet(LS_LEVEL, 'nivel-2');
+      else if (last === 'nivel-2') lsSet(LS_LEVEL, 'nivel-1');
+      lsSet('tudash.swap12', '1');
+    }
+  } catch (e) { /* ignorăm */ }
   const readBest = (slug) => Math.max(0, Math.min(100, Number(lsGet(lsBestKey(slug))) || 0));
 
   // ─────────── nivelurile ───────────

@@ -29,7 +29,7 @@ mockup.html                       mock-up-ul nestilizat (?level=<slug>)
 
 `index.html` încarcă `levels/index.js` și apoi, explicit, câte o pereche de `<script>` pe nivel (`levels/<slug>/level.js`, `levels/<slug>/solution.js`) — un nivel nou are nevoie de două taguri noi acolo.
 
-Nivelul existent este **nivelul 3** (slug `nivel-3`, `order: 3`): `drawings/nivel_3_a.jpeg` = secțiunea cub, `drawings/nivel_3_b.jpeg` = secțiunea navă (`nivel_1_a/b.jpeg` sunt pozele unui viitor nivel 1, încă neconstruit).
+Nivelurile existente sunt `nivel-1`, `nivel-2` și **nivelul 3** (slug `nivel-3`, `order: 3`): `drawings/nivel_3_a.jpeg` = secțiunea cub, `drawings/nivel_3_b.jpeg` = secțiunea navă.
 
 ### `levels/<slug>/transcription.js`
 
@@ -43,7 +43,7 @@ Finalul nivelului = marginea din dreapta a obiectului `{ kind: 'portal', mode: '
 
 ### `levels/<slug>/mods.js`
 
-Modul CommonJS (doar pentru unelte) care exportă: `name`, `speed`, `startX`, `shipBounds`, `extraX` (blocuri în plus lăsate înaintea unei foi, per imagine, ex. `{ img2: 2 }`), `mods` (tabelul de modificări, construit în fișier cu ajutorul `mods([...], {...})`; o intrare cu `add: { type, x, y, … }` adaugă un obiect NEdesenat, cu cheia drept id, `src: null` și `mod` obligatoriu — ex. portalurile spre val de la nivelul 1), `notes`, `solverZones` (zonele secțiunii navă pentru raportul solverului) și, opțional, `finishX` (suprascrie finalul dedus din transcriere).
+Modul CommonJS (doar pentru unelte) care exportă: `name`, `speed`, `startX`, `shipBounds`, `extraX` (blocuri în plus lăsate înaintea unei foi, per imagine, ex. `{ img2: 2 }`), `mods` (tabelul de modificări, construit în fișier cu ajutorul `mods([...], {...})`; o intrare cu `add: { type, x, y, … }` adaugă un obiect NEdesenat, cu cheia drept id, `src: null` și `mod` obligatoriu — ex. portalurile spre val de la nivelul 2), `notes`, `solverZones` (zonele secțiunii navă pentru raportul solverului) și, opțional, `finishX` (suprascrie finalul dedus din transcriere).
 
 ## Coordonate
 

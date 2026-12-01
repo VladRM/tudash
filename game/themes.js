@@ -38,8 +38,8 @@
   }
 
   const THEMES = {
-    // ── Nivelul 1: major, luminos, mai lent — verde-turcoaz de zi, apus roz pe navă ──
-    'nivel-1': {
+    // ── Nivelul 2: major, luminos, mai lent — verde-turcoaz de zi, apus roz pe navă ──
+    'nivel-2': {
       colors: {
         hueCube: 168, hueShip: 335, bgSat: 58,
         groundLine: 'rgba(225,255,242,0.95)',
@@ -68,8 +68,8 @@
       },
     },
 
-    // ── Nivelul 2: re minor, galop, mai tare — castel violet cu navă verde-fantomă ──
-    'nivel-2': {
+    // ── Nivelul 1: re minor, galop, mai tare — castel violet cu navă verde-fantomă ──
+    'nivel-1': {
       colors: {
         hueCube: 275, hueShip: 160, bgSat: 55,
         groundLine: 'rgba(255,228,205,0.95)',

@@ -35,8 +35,8 @@ levels/<slug>/solution.js         generat → window.SOLUTIONS['<slug>']
 - `node tools/build_level.js <slug>` / `node tools/solve.js <slug>` (sau `--all`); fără slug afișează nivelurile.
 - Jocul are ecranul „Alege nivelul” (ordinea = `order` din `levels/index.js`), recorduri per nivel
   (`tudash.best.<slug>`) și `index.html?level=<slug>`; `mockup.html?level=<slug>` arată un nivel în mock-up.
-- Nivelul existent e **nivelul 3** (`nivel-3`, primul construit): `drawings/nivel_3_a.jpeg` (cub) și
-  `nivel_3_b.jpeg` (navă). `nivel_1_a/b.jpeg` sunt pozele unui viitor nivel 1, încă neconstruit.
+- Niveluri existente: `nivel-1`, `nivel-2` și **nivelul 3** (`nivel-3`, primul construit): `drawings/nivel_3_a.jpeg` (cub) și
+  `nivel_3_b.jpeg` (navă).
   Referință pentru format: `levels/nivel-3/transcription.js` și `levels/nivel-3/mods.js`.
 
 **Nivel nou** (N = numărul nivelului):
@@ -117,7 +117,7 @@ Sfaturi:
 - Structurile compuse (T, U, cupă, structura cu dinți) se descompun în dreptunghiuri + țepi de capăt.
 - Pentru `spikes` notează `x1, x2` (lățimea șirului), `basePy` (unde stau), `tipPy` (vârfurile), `dir`
   (`up` pe podea/platformă, `down` din tavan/de sub bloc) și `count` (câte a desenat — doar informativ).
-- Țepii desenați într-o parte (spre stânga / spre dreapta, ex. pe laturile monstrului de la nivelul 2):
+- Țepii desenați într-o parte (spre stânga / spre dreapta, ex. pe laturile monstrului de la nivelul 1):
   `{kind:'spikes', dir:'left'|'right', y1, y2, basePx, tipPx, count}` — `y1..y2` = înălțimea șirului,
   `basePx` = peretele pe care stau, `tipPx` = vârfurile.
 - Nu „repara” nimic aici, chiar dacă vezi că e imposibil — notează în minte unde, pentru pasul 4.
@@ -146,7 +146,7 @@ uniformă de 1.5× păstrează aspectul și rezolvă de la sine multe locuri. Pe
 
 **Modificările** (tabelul `MODS` / `mods([...], {...})` din `levels/<slug>/mods.js`):
 - `dx`, `dy` — deplasare; `set: {x, y, w, h}` — suprascriere; `remove: 'motiv'` — scoatere;
-  `add: {type, x, y, …}` — obiect NOU, nedesenat (cheia = id-ul lui; ex. un portal spre val, ca la nivelul 1);
+  `add: {type, x, y, …}` — obiect NOU, nedesenat (cheia = id-ul lui; ex. un portal spre val, ca la nivelul 2);
   `mod: 'explicație'` — obligatoriu la fiecare schimbare, în română, scurt: *ce* s-a schimbat și *de ce*.
 - Cheia poate fi id-ul din transcriere (se aplică tuturor celulelor unui șir de țepi) sau id-ul unei
   celule (`i1_s3_6` = al 6-lea țep din șirul `i1_s3`).
