@@ -77,6 +77,13 @@ add('c_orb3', { type: 'orb', x: R + 25, y: 11.5, color: 'yellow' }, 'Orb NOU dea
 addSpikes('c_pit2', R, 36, 0, 'up', 'Țepi NOI pe podea sub a doua scară și sub placa nouă: ca la prima scară, drumul de sus e singurul.');
 add('p_ship', { type: 'portal', x: R + 36, y: 9, w: 1, h: 5, mode: 'ship' }, 'Portalul spre NAVĂ, adăugat (Tudor nu l-a desenat: foaia cubului se termină cu blocul atârnat cu țep, iar foaia navei începe direct cu stâlpii). Stă în aer, la capătul plăcii noi (y 9–14): intri în el sărind sau căzând de pe capătul plăcii; de pe podea nu se poate ajunge la el.');
 
+// lanțurile treptelor și al cutiei de la capăt: după mutarea / coborârea treptelor, capătul lanțului rămăsese în aer
+const CHAIN_FIX = 'Capătul de jos al lanțului mutat pe mijlocul feței de sus a obiectului pe care îl ține (doar decor): treapta / cutia a fost mutată, iar lanțul rămăsese în aer, lângă ea.';
+mods(['i1_chain1'], { set: { points: [[27, 24.89], [26, 2.5]] }, mod: CHAIN_FIX });
+mods(['i1_chain2'], { set: { points: [[30.62, 24.78], [29, 4]] }, mod: CHAIN_FIX });
+mods(['i1_chain3'], { set: { points: [[34.42, 24.78], [32.25, 5.5]] }, mod: CHAIN_FIX + ' (Treapta 3 a fost mutată cu 1.5 la dreapta; lanțul se mută cu ea.)' });
+mods(['i1_chain8'], { set: { points: [[64.75, 24.78], [64.75, 10]] }, mod: CHAIN_FIX });
+
 // ══════════════ secțiunea NAVĂ — partea NOUĂ (dublarea), înaintea desenului lui Tudor ══════════════
 // Trei porți noi, cu turnurile, stâlpii, cârligele și platforma cu țepi ale lui Tudor (x ≈ 123 → 151). Fiecare poartă
 // e închisă de la podea până la tavan (turn + stâlp), ca nava să nu le poată ocoli prin zona înaltă de 26.
@@ -111,18 +118,28 @@ const offs = (pts, d) => pts.map(([x, y]) => [x, y + d]);
 const rev = (pts) => pts.slice().reverse();
 const sTopIn = offs(SNAKE_MID, S_HALF), sTopOut = offs(SNAKE_MID, S_HALF + S_BODY);    // marginea dinspre culoar / spatele
 const sBotIn = offs(SNAKE_MID, -S_HALF), sBotOut = offs(SNAKE_MID, -S_HALF - S_BODY);  // marginea dinspre culoar / burta
-const SNAKE_45 = 'Corpul șarpelui cu pantele îndreptate la exact 45° (valul urcă și coboară numai la 45°: ții apăsat pe tot piciorul care urcă, eliberezi pe tot cel care coboară). Tudor a desenat pantele mai lin (~30–40° după întinderea de 1.5×) și cu cele două linii puțin decalate (culoarul se strângea în văi până la ~2.5); acum culoarul are aceeași deschidere de 4 blocuri ca gura desenată, iar coturile sunt aceleași ca în desen: gura dreaptă, vale (x ≈ 196.5), vârf (x ≈ 203.5), vale (x ≈ 210.5), ieșirea pe la coadă — cu aceeași lungime (x 182–214) și o amplitudine puțin mai mare (6.5–7 blocuri în loc de ~5–6). Grosimea corpului (1.5 blocuri) nu e desenată.';
+// Gura e mai largă decât corpul: fălcile sunt cu câte 0.5 mai departe de mijloc (deschidere 5 în loc de 4), iar marginile
+// se întâlnesc cu pantele de 45° chiar pe prelungirea lor (colțul de sus la x = 189.5, cel de jos la x = 190.5).
+const MOUTH = 0.5;
+sTopIn.splice(0, 2, [182, 16 + MOUTH], [190 - MOUTH, 16 + MOUTH]);
+sTopOut.splice(0, 2, [182, 17.5 + MOUTH], [190 - MOUTH, 17.5 + MOUTH]);
+sBotIn.splice(0, 2, [182, 12 - MOUTH], [190 + MOUTH, 12 - MOUTH]);
+sBotOut.splice(0, 2, [182, 10.5 - MOUTH], [190 + MOUTH, 10.5 - MOUTH]);
+const MOUTH_MOD = 'Gura șarpelui lărgită (cerut după prima încercare: intrarea printre colți era prea îngustă): fălcile sunt cu câte 0.5 mai departe de mijloc, deci între vârfurile colților sunt acum 3 blocuri în loc de 2.';
+mods(['snake_teethTop'], { dy: MOUTH, mod: 'Colții de sus urcați cu 0.5, odată cu falca de sus. ' + MOUTH_MOD });
+mods(['snake_teethBot'], { dy: -MOUTH, mod: 'Colții de jos coborâți cu 0.5, odată cu falca de jos. ' + MOUTH_MOD });
+const SNAKE_45 = 'Corpul șarpelui cu pantele îndreptate la exact 45° (valul urcă și coboară numai la 45°: ții apăsat pe tot piciorul care urcă, eliberezi pe tot cel care coboară). Tudor a desenat pantele mai lin (~30–40° după întinderea de 1.5×) și cu cele două linii puțin decalate (culoarul se strângea în văi până la ~2.5); acum corpul are aceeași deschidere de 4 blocuri ca gura desenată (gura însăși e lărgită la 5, vezi colții), iar coturile sunt aceleași ca în desen: gura dreaptă, vale (x ≈ 196.5), vârf (x ≈ 203.5), vale (x ≈ 210.5), ieșirea pe la coadă — cu aceeași lungime (x 182–214) și o amplitudine puțin mai mare (6.5–7 blocuri în loc de ~5–6). Grosimea corpului (1.5 blocuri) nu e desenată.';
 mods(['snake_top'], { set: { points: sTopIn.concat(rev(sTopOut)) }, mod: 'Falca de sus + spatele. ' + SNAKE_45 });
 mods(['snake_bot'], { set: { points: sBotIn.concat(rev(sBotOut)) }, mod: 'Falca de jos + burta. ' + SNAKE_45 });
-add('snake_head', { type: 'deco', snake: 'head', x: 182.3, y: 14, h: 4, len: 6 }, 'Capul șarpelui (doar desen): creștetul cu ochiul deasupra gurii și bărbia sub ea, în jurul fălcilor lui Tudor; dinții desenați (țepii din gură) apar ca colți. Tudor a scris „ȘARPE” cu o săgeată spre corp.');
+add('snake_head', { type: 'deco', snake: 'head', x: 182.3, y: 14, h: 4 + 2 * MOUTH, len: 6 }, 'Capul șarpelui (doar desen): creștetul cu ochiul deasupra gurii și bărbia sub ea, în jurul fălcilor lui Tudor; dinții desenați (țepii din gură) apar ca colți. Tudor a scris „ȘARPE” cu o săgeată spre corp.');
 add('snake_tail', { type: 'deco', snake: 'tail', points: [[S_END - 0.2, 4.75], [216.5, 3.4], [219, 2.6], [221.5, 2.9]], w: S_BODY }, 'Coada șarpelui (doar desen): continuă corpul după ieșire și se subțiază pe pământ; desenul se oprește la marginea foii (x ≈ 214), iar valul iese din corp pe deasupra ei.');
 // Fără ocolire: zona de zbor are 26 de blocuri, șarpele doar ~4–18. Șarpele stă într-o vizuină de stâncă: stânca de
 // deasupra și cea de dedesubt (pereți fără skin, ca blocurile) se lipesc de corp, de la portal până la capătul corpului,
-// iar portalul spre val e o gură de tunel de 4 blocuri (y 12–16) în dreptul gurii șarpelui.
+// iar portalul spre val e o gură de tunel de 5 blocuri (y 11.5–16.5) în dreptul gurii șarpelui.
 const ROCK = 'Stâncă NOUĂ (vizuina șarpelui), lipită de corpul lui, de la portalul spre val până la capătul corpului: zona de zbor are 26 de blocuri, iar fără ea valul ar putea zbura pe deasupra sau pe dedesubtul șarpelui, direct la final. Acum singurul drum e prin gura șarpelui.';
-add('r_sus', { type: 'wall', points: [[178.5, 16], [182, 16]].concat(sTopOut, [[S_END, CEIL], [178.5, CEIL]]) }, ROCK + ' (Partea de sus: de la spatele șarpelui până la tavan.)');
-add('r_jos', { type: 'wall', points: [[178.5, 12], [182, 12]].concat(sBotOut, [[S_END, 0], [178.5, 0]]) }, ROCK + ' (Partea de jos: de la burta șarpelui până la podea.)');
-mods(['i2_wavePortal'], { set: { y: 12, h: 4 }, mod: 'Portalul spre val (Tudor l-a desenat ca o bandă de la tavan la podea) are acum doar înălțimea gurii șarpelui (y 12–16): e intrarea în tunelul din stâncă care duce drept în gură. Nava îl nimerește ușor (culoarul de dinainte trece pe la y ≈ 13–17), iar valul pornește deja în dreptul gurii — are ~3 blocuri să se așeze între dinți.' });
+add('r_sus', { type: 'wall', points: [[178.5, 16 + MOUTH], [182, 16 + MOUTH]].concat(sTopOut, [[S_END, CEIL], [178.5, CEIL]]) }, ROCK + ' (Partea de sus: de la spatele șarpelui până la tavan.)');
+add('r_jos', { type: 'wall', points: [[178.5, 12 - MOUTH], [182, 12 - MOUTH]].concat(sBotOut, [[S_END, 0], [178.5, 0]]) }, ROCK + ' (Partea de jos: de la burta șarpelui până la podea.)');
+mods(['i2_wavePortal'], { set: { y: 12 - MOUTH, h: 4 + 2 * MOUTH }, mod: 'Portalul spre val (Tudor l-a desenat ca o bandă de la tavan la podea) are acum doar înălțimea gurii șarpelui (y 11.5–16.5): e intrarea în tunelul din stâncă care duce drept în gură. Nava îl nimerește ușor (culoarul de dinainte trece pe la y ≈ 13–17), iar valul pornește deja în dreptul gurii — are ~3 blocuri să se așeze între dinți.' });
 
 // ───────────── NOTE GENERALE (apar în LEVEL.notes și în mock-up) ─────────────
 const NOTES = [
@@ -135,7 +152,7 @@ const NOTES = [
   'Secțiunea navă are zona de zbor de 26 de blocuri (cât a desenat Tudor): shipBounds = { floor: 0, ceiling: 26 }; obiectele atârnate de tavanul desenat sunt lipite de y = 26.',
   'DUBLAREA (cerută de Vlad: primele două secțiuni erau prea scurte și ușoare). Cub: desenul lui Tudor (x 10–66) e primul, apoi partea nouă (x 66–123), cu motivele lui: țepi pe podea, a doua scară atârnată (mai abruptă), orb, a doua placă atârnată (mai sus) cu țepi și trucul cu orbul. Navă: întâi partea nouă — trei porți (x 123–151) —, apoi desenul lui Tudor (x 151–178), care duce direct în portalul spre val, ca pe foaie. De aceea foaia b e mutată cu 80 de blocuri spre dreapta (extraX img2 = 80): acolo stau partea nouă a cubului, portalul spre navă și cele trei porți noi.',
   'Ca să nu existe scurtături: sub scările și plăcile atârnate podeaua e plină de țepi (altfel cubul alerga pe dedesubt), portalul spre navă e în aer, la capătul plăcii noi, iar fiecare poartă a navei e închisă de la podea la tavan (turn + stâlp).',
-  'ZIGZAG (șarpele, secțiunea val): valul zboară prin șarpe — intră pe gura deschisă (cu dinții lui Tudor = țepi), urmează corpul în zig-zag (doi pereți oblici cu aspect de șarpe, snake_top / snake_bot) și iese pe la coadă; finalul e capătul șarpelui (portalul de final din desen, x = 215). Pantele corpului sunt îndreptate la 45° (cât urcă / coboară valul), cu aceleași coturi și aceeași lungime ca în desen. Șarpele stă într-o vizuină de stâncă (r_sus / r_jos) care închide zona de zbor de 26 de blocuri deasupra și dedesubtul lui, iar portalul spre val e redus la gura tunelului (y 12–16): singurul drum e prin gură.',
+  'ZIGZAG (șarpele, secțiunea val): valul zboară prin șarpe — intră pe gura deschisă (cu dinții lui Tudor = țepi), urmează corpul în zig-zag (doi pereți oblici cu aspect de șarpe, snake_top / snake_bot) și iese pe la coadă; finalul e capătul șarpelui (portalul de final din desen, x = 215). Pantele corpului sunt îndreptate la 45° (cât urcă / coboară valul), cu aceleași coturi și aceeași lungime ca în desen. Șarpele stă într-o vizuină de stâncă (r_sus / r_jos) care închide zona de zbor de 26 de blocuri deasupra și dedesubtul lui, iar portalul spre val e redus la gura tunelului (y 11.5–16.5): singurul drum e prin gură. Gura șarpelui e puțin mai largă decât corpul (5 față de 4), ca intrarea printre colți să nu fie prea strâmtă.',
   'Modificările de jucabilitate sunt marcate pe fiecare obiect cu `mod` (de ce) și `orig` (geometria fidelă); obiectele adăugate au `src: null`. Verificat cu node tools/solve.js: fereastra fiecărei apăsări din cub ≥ 110 ms, culoarul liber al navei ≥ 2.35 blocuri; în șarpe culoarul vertical al valului e ≥ 2.2 (între dinți) și 3.2 în corp.',
 ];
 
