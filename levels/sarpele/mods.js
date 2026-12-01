@@ -61,7 +61,15 @@ addSpikes('c_pit1', 25, 36, 0, 'up', 'Țepi NOI pe podea, sub treptele atârnate
 // cădere pe sub blocul cu țep → țepi pe podea → a doua scară atârnată (mai abruptă) → orb → a doua placă atârnată
 // (mai sus) cu un grup de 2 țepi și un șir de 5 țepi peste care treci doar cu orbul de deasupra → portalul spre navă.
 const R = 86;     // capătul rândului nou de blocuri de pe podea (de aici urcă a doua scară, ca prima după x = 24)
-add('c_f1', { type: 'spike', x: 71, y: 0, dir: 'up' }, 'Țep NOU pe podea (partea nouă): după placa lungă cubul cade pe podea, pe sub blocul atârnat cu țep — la capătul plăcii nu trebuie să sari! —, apoi sare peste acest țep.');
+add('c_f1', { type: 'spike', x: 71, y: 0, dir: 'up' }, 'Țep NOU pe podea (partea nouă): după placa lungă cubul cade pe podea, pe sub cutia atârnată — la capătul plăcii nu trebuie să sari! (cutia e o capcană, vezi i1_end) —, apoi sare peste acest țep.');
+// CAPCANA de la capătul plăcii lungi (cerută de Vlad): cutia atârnată pare următoarea treaptă, dar drumul bun e căderea pe podea
+const BAIT = 'CAPCANĂ (cerută de Vlad): cutia atârnată de la capătul plăcii lungi pare următoarea treaptă, iar pe ea chiar se poate ateriza — doar sărind din ultima jumătate de bloc a plăcii (fereastra ~50 ms, la limită) —, dar de pe ea nu mai ai unde să mergi: orice cădere sau săritură de pe cutie se termină în țepii plăcii atârnate de sub ea (c_trap). Drumul bun e cel de până acum: NU sari la capătul plăcii, cazi pe podea pe sub cutie și pe sub placa cu țepi.';
+mods(['i1_end'], { dx: 1, mod: 'Cutia mutată cu 1 la dreapta (x 64.5–67, fața de sus la 10). ' + BAIT + ' Din locul desenat (x 63.5) săritura pe cutie ar fi fost prea ușoară (~146 ms); mutată cu 1, fereastra e ~50 ms.' });
+mods(['i1_endSpike'], { remove: 'Țepul de pe cutia de la capătul plăcii lungi, scos ca pe cutie să se poată ateriza: cutia e acum momeala capcanei (vezi i1_end și c_trap).' });
+const TRAP = 'Placă NOUĂ atârnată în lanțuri, plină de țepi (ca plăcile lui Tudor), puțin sub cutia-capcană și în dreapta ei (x 68–75, fața de sus la 6.5, vârfurile la 7.5): prinde ORICE drum de pe cutie — căzut de pe capătul cutiei sau sărit de oriunde de pe ea (verificat cu fizica jocului, toate combinațiile de apăsări). Pe podea, drumul bun trece pe dedesubt fără grijă: săriturile peste țepii de pe podea urcă doar până la ~3.1, iar placa începe de la 6.';
+add('c_trap', { type: 'block', x: 68, y: 6, w: 7, h: 0.5, slab: true }, TRAP);
+addSpikes('c_trapS', 68.5, 6, 6.5, 'up', TRAP);
+addChain('c_trapc1', 68.25, 6.5); addChain('c_trapc2', 74.75, 6.5);
 addSpikes('c_f2', 77, 2, 0, 'up', 'Doi țepi NOI pe podea (partea nouă), înaintea celei de-a doua scări.');
 add('c_row2', { type: 'block', x: R - 3, y: 0, w: 3, h: 1 }, 'Rând NOU de 3 blocuri pe podea (ca rândul de 6 al lui Tudor), de pe care pornește a doua scară atârnată.');
 const STEPS2 = 'A doua scară de blocuri atârnate în lanțuri (NOUĂ), ca a lui Tudor, dar mai abruptă: fiecare treaptă urcă 1.5 (fața de sus la 2.5 → 4 → 5.5), deci fiecare săritură trebuie nimerită.';
@@ -82,15 +90,15 @@ const CHAIN_FIX = 'Capătul de jos al lanțului mutat pe mijlocul feței de sus 
 mods(['i1_chain1'], { set: { points: [[27, 24.89], [26, 2.5]] }, mod: CHAIN_FIX });
 mods(['i1_chain2'], { set: { points: [[30.62, 24.78], [29, 4]] }, mod: CHAIN_FIX });
 mods(['i1_chain3'], { set: { points: [[34.42, 24.78], [32.25, 5.5]] }, mod: CHAIN_FIX + ' (Treapta 3 a fost mutată cu 1.5 la dreapta; lanțul se mută cu ea.)' });
-mods(['i1_chain8'], { set: { points: [[64.75, 24.78], [64.75, 10]] }, mod: CHAIN_FIX });
+mods(['i1_chain8'], { set: { points: [[65.75, 24.78], [65.75, 10]] }, mod: CHAIN_FIX + ' (Cutia de la capăt a fost mutată cu 1 la dreapta, pentru capcană; lanțul se mută cu ea.)' });
 
 // ══════════════ secțiunea NAVĂ — partea NOUĂ (dublarea), înaintea desenului lui Tudor ══════════════
 // Trei porți noi, cu turnurile, stâlpii, cârligele și platforma cu țepi ale lui Tudor (x ≈ 123 → 151). Fiecare poartă
 // e închisă de la podea până la tavan (turn + stâlp), ca nava să nu le poată ocoli prin zona înaltă de 26.
 const G1 = 'Poarta NOUĂ 1 (partea nouă a navei): turn din podea cu căciulă ascuțită + stâlp atârnat cu vârf, ca ale lui Tudor; golul (~2.5 blocuri liber) e jos, la y ≈ 5–8.5.';
 addTower('n_t1', 127.5, 2, 4.5, G1); addPillar('n_p1', 127.5, 2, 9, G1);
-const G2 = 'Poarta NOUĂ 2: turn + stâlp atârnat cu cârlig (ca cele două cârlige ale lui Tudor); golul e sus (y ≈ 11–14.5), așa că după poarta 1 nava trebuie să urce aproape cât poate de repede (~6.7 din 8 blocuri/s).';
-addTower('n_t2', 135, 2, 10.5, G2); addPillar('n_p2', 135, 2, 15.5, G2);
+const G2 = 'Poarta NOUĂ 2: turn + stâlp atârnat cu cârlig (ca cele două cârlige ale lui Tudor); golul e sus (y ≈ 10.5–14.5), așa că după poarta 1 nava trebuie să urce repede.';
+addTower('n_t2', 135, 2, 9.5, G2 + ' Turnul e cu 1 mai scund decât în prima variantă (vârful la 10.5 în loc de 11.5): după poarta 1 urcarea până deasupra lui era prea strânsă (traseul trecea la 0.01 de vârf).'); addPillar('n_p2', 135, 2, 15.5, G2);
 add('n_h2arm', { type: 'block', x: 137, y: 17, w: 2, h: 1 }, G2);
 add('n_h2drop', { type: 'block', x: 138, y: 16, w: 1, h: 1 }, G2);
 add('n_h2s', { type: 'spike', x: 138, y: 15, dir: 'down' }, G2);
@@ -151,6 +159,7 @@ const NOTES = [
   'Pozițiile sunt aliniate la o grilă de 0.5 bloc; fiecare grup de țepi desenați devine round(lățime în blocuri) țepi de câte 1 bloc (de aceea unele șiruri au mai mulți țepi decât a desenat Tudor), iar un vârf pe un stâlp / turn are lățimea lui.',
   'Secțiunea navă are zona de zbor de 26 de blocuri (cât a desenat Tudor): shipBounds = { floor: 0, ceiling: 26 }; obiectele atârnate de tavanul desenat sunt lipite de y = 26.',
   'DUBLAREA (cerută de Vlad: primele două secțiuni erau prea scurte și ușoare). Cub: desenul lui Tudor (x 10–66) e primul, apoi partea nouă (x 66–123), cu motivele lui: țepi pe podea, a doua scară atârnată (mai abruptă), orb, a doua placă atârnată (mai sus) cu țepi și trucul cu orbul. Navă: întâi partea nouă — trei porți (x 123–151) —, apoi desenul lui Tudor (x 151–178), care duce direct în portalul spre val, ca pe foaie. De aceea foaia b e mutată cu 80 de blocuri spre dreapta (extraX img2 = 80): acolo stau partea nouă a cubului, portalul spre navă și cele trei porți noi.',
+  'CAPCANA de la capătul plăcii lungi (cerută de Vlad): cutia atârnată (fără țepul desenat pe ea) pare următoarea treaptă și se poate ateriza pe ea, la limită (săritură din ultima jumătate de bloc a plăcii, ~50 ms), dar de pe ea orice drum se termină în placa cu țepi de dedesubt (c_trap). Drumul bun: nu sari la capătul plăcii, cazi pe podea pe sub cutie.',
   'Ca să nu existe scurtături: sub scările și plăcile atârnate podeaua e plină de țepi (altfel cubul alerga pe dedesubt), portalul spre navă e în aer, la capătul plăcii noi, iar fiecare poartă a navei e închisă de la podea la tavan (turn + stâlp).',
   'ZIGZAG (șarpele, secțiunea val): valul zboară prin șarpe — intră pe gura deschisă (cu dinții lui Tudor = țepi), urmează corpul în zig-zag (doi pereți oblici cu aspect de șarpe, snake_top / snake_bot) și iese pe la coadă; finalul e capătul șarpelui (portalul de final din desen, x = 215). Pantele corpului sunt îndreptate la 45° (cât urcă / coboară valul), cu aceleași coturi și aceeași lungime ca în desen. Șarpele stă într-o vizuină de stâncă (r_sus / r_jos) care închide zona de zbor de 26 de blocuri deasupra și dedesubtul lui, iar portalul spre val e redus la gura tunelului (y 11.5–16.5): singurul drum e prin gură. Gura șarpelui e puțin mai largă decât corpul (5 față de 4), ca intrarea printre colți să nu fie prea strâmtă.',
   'Modificările de jucabilitate sunt marcate pe fiecare obiect cu `mod` (de ce) și `orig` (geometria fidelă); obiectele adăugate au `src: null`. Verificat cu node tools/solve.js: fereastra fiecărei apăsări din cub ≥ 110 ms, culoarul liber al navei ≥ 2.35 blocuri; în șarpe culoarul vertical al valului e ≥ 2.2 (între dinți) și 3.2 în corp.',
