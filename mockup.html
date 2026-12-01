@@ -72,7 +72,8 @@
 // să pună nivelul în window.LEVELS['<slug>'] și, opțional, soluția în window.SOLUTIONS['<slug>']).
 (function () {
   var q = new URLSearchParams(location.search), stub = q.get('stub');
-  var idx = (window.LEVEL_INDEX || []).slice().sort(function (a, b) { return a.order - b.order; });
+  // ciornele (draft: true) nu apar în joc, deci nici aici implicit; se pot deschide doar cu ?level=<slug>
+  var idx = (window.LEVEL_INDEX || []).filter(function (e) { return !e.draft; }).sort(function (a, b) { return a.order - b.order; });
   var slug = q.get('level') || (idx[0] && idx[0].slug) || '';
   if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) slug = '';
   window.__mockSlug = slug;
@@ -96,11 +97,12 @@
   function notice(t) { var d = document.createElement('div'); d.className = 'notice'; d.textContent = t; notices.appendChild(d); }
 
   // ---------- alegerea nivelului ----------
-  var idx = (window.LEVEL_INDEX || []).slice().sort(function (a, b) { return a.order - b.order; });
-  var entry = idx.filter(function (e) { return e.slug === slug; })[0];
+  var all = window.LEVEL_INDEX || [];
+  var idx = all.filter(function (e) { return !e.draft; }).sort(function (a, b) { return a.order - b.order; });
+  var entry = all.filter(function (e) { return e.slug === slug; })[0];
   var sel = $('levelSel');
   idx.forEach(function (e) { var o = document.createElement('option'); o.value = e.slug; o.textContent = e.name + ' (' + e.slug + ')'; sel.appendChild(o); });
-  if (slug && !entry) { var o0 = document.createElement('option'); o0.value = slug; o0.textContent = slug + ' (nu e în levels/index.js)'; sel.appendChild(o0); }
+  if (slug && !(entry && !entry.draft)) { var o0 = document.createElement('option'); o0.value = slug; o0.textContent = slug + (entry ? ' (ciornă)' : ' (nu e în levels/index.js)'); sel.appendChild(o0); }
   sel.value = slug;
   sel.addEventListener('change', function () { location.search = '?level=' + encodeURIComponent(sel.value); });
   $('playLink').href = 'index.html?level=' + encodeURIComponent(slug);

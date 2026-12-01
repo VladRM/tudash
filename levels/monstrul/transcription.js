@@ -1,4 +1,4 @@
-// Nivelul 1 — transcrierea FIDELĂ a celor două desene (drawings/nivel_1_a.jpeg, drawings/nivel_1_b.jpeg;
+// Nivelul „monstrul” — transcrierea FIDELĂ a celor două desene (drawings/monstrul_a.jpeg, drawings/monstrul_b.jpeg;
 // coordonate în pixeli din pozele originale 2016x1512).
 // Nu conține nicio modificare de jucabilitate — acelea sunt în mods.js (aplicate de tools/build_level.js).
 //
@@ -16,7 +16,7 @@
 //    tavan (la mai puțin de 0.8 blocuri de el) se lipesc de tavanul navei (shipBounds.ceiling = 26, din mods.js).
 //  - Finalul nivelului = marginea din dreapta a obiectului {kind:'portal', mode:'finish'} (interiorul porții finale).
 //
-// STRETCH — întinderea pe orizontală: aici 1 (fără întindere, spre deosebire de nivelul 3, care are 1.5).
+// STRETCH — întinderea pe orizontală: aici 1 (fără întindere, spre deosebire de nivelul „candelabrul”, care are 1.5).
 // Tudor a desenat orburile din scara de platforme (foaia a) exact la distanța la care un orb te duce la următorul:
 // la 1:1 nivelul se termină din prima, cu doar 3 locuri strâmte (rezolvate în mods.js cu mutări de 0.5–1 bloc).
 // Am încercat și 1.25× și 1.5×: acolo lanțurile de orburi spre poartă nu mai ajung și nivelul nu se mai poate
@@ -27,8 +27,8 @@
   const XA = 10;                                     // 10 blocuri de elan la început
   const XB = Math.round(XA + 2016 / (PXA / STRETCH)); // foaia b începe imediat după foaia a (după portal)
   const images = [
-    { id: 'img1', src: 'drawings/nivel_1_a.jpeg', mode: 'cube', widthPx: 2016, heightPx: 1512, floorPy: 1332, xOffset: XA, pxPerBlockX: PXA / STRETCH, pxPerBlockY: PXA },
-    { id: 'img2', src: 'drawings/nivel_1_b.jpeg', mode: 'ship', widthPx: 2016, heightPx: 1512, floorPy: 1455, xOffset: XB, pxPerBlockX: PXB / STRETCH, pxPerBlockY: PXB },
+    { id: 'img1', src: 'drawings/monstrul_a.jpeg', mode: 'cube', widthPx: 2016, heightPx: 1512, floorPy: 1332, xOffset: XA, pxPerBlockX: PXA / STRETCH, pxPerBlockY: PXA },
+    { id: 'img2', src: 'drawings/monstrul_b.jpeg', mode: 'ship', widthPx: 2016, heightPx: 1512, floorPy: 1455, xOffset: XB, pxPerBlockX: PXB / STRETCH, pxPerBlockY: PXB },
   ];
 
   // un cerc desenat (ca linie decorativă), aproximat cu un poligon
@@ -158,8 +158,8 @@
     return { x: im.xOffset + px / im.pxPerBlockX, y: (im.floorPy - py) / im.pxPerBlockY };
   }
 
-  const T = { slug: 'nivel-1', images, objects, image, toBlocks };
+  const T = { slug: 'monstrul', images, objects, image, toBlocks };
   root.TRANSCRIPTIONS = root.TRANSCRIPTIONS || {};
-  root.TRANSCRIPTIONS['nivel-1'] = T;
+  root.TRANSCRIPTIONS['monstrul'] = T;
   if (typeof module !== 'undefined' && module.exports) module.exports = T;
 })(typeof window !== 'undefined' ? window : globalThis);

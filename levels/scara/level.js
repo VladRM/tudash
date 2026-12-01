@@ -1,8 +1,8 @@
-// GENERAT de tools/build_level.js din levels/nivel-2/transcription.js + levels/nivel-2/mods.js — nu edita de mână; modifică mods.js și rulează din nou.
+// GENERAT de tools/build_level.js din levels/scara/transcription.js + levels/scara/mods.js — nu edita de mână; modifică mods.js și rulează din nou.
 // Nivelul jucabil, în blocuri (vezi docs/SPEC.md). Obiectele schimbate față de desen au `mod` (de ce) și `orig` (geometria fidelă).
 (function (root) {
   const LEVEL = {
-    slug: "nivel-2",
+    slug: "scara",
     name: "Nivelul 2",
     speed: 10.386,
     startX: 0,
@@ -253,6 +253,6 @@
     ],
   };
   root.LEVELS = root.LEVELS || {};
-  root.LEVELS["nivel-2"] = LEVEL;
+  root.LEVELS["scara"] = LEVEL;
   if (typeof module !== 'undefined' && module.exports) module.exports = LEVEL;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,8 +1,8 @@
-// GENERAT de tools/build_level.js din levels/nivel-1/transcription.js + levels/nivel-1/mods.js — nu edita de mână; modifică mods.js și rulează din nou.
+// GENERAT de tools/build_level.js din levels/monstrul/transcription.js + levels/monstrul/mods.js — nu edita de mână; modifică mods.js și rulează din nou.
 // Nivelul jucabil, în blocuri (vezi docs/SPEC.md). Obiectele schimbate față de desen au `mod` (de ce) și `orig` (geometria fidelă).
 (function (root) {
   const LEVEL = {
-    slug: "nivel-1",
+    slug: "monstrul",
     name: "Nivelul 1",
     speed: 10.386,
     startX: 0,
@@ -202,6 +202,6 @@
     ],
   };
   root.LEVELS = root.LEVELS || {};
-  root.LEVELS["nivel-1"] = LEVEL;
+  root.LEVELS["monstrul"] = LEVEL;
   if (typeof module !== 'undefined' && module.exports) module.exports = LEVEL;
 })(typeof window !== 'undefined' ? window : globalThis);

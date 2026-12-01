@@ -1,7 +1,7 @@
-// Nivelul 3 — modificările de jucabilitate și opțiunile nivelului (folosit doar de unelte, în Node).
+// Nivelul „candelabrul” — modificările de jucabilitate și opțiunile nivelului (folosit doar de unelte, în Node).
 //
-// tools/build_level.js nivel-3  citește transcription.js + acest fișier și scrie level.js.
-// tools/solve.js nivel-3        folosește SOLVER_ZONES pentru raportul pe zone al secțiunii navă.
+// tools/build_level.js candelabrul  citește transcription.js + acest fișier și scrie level.js.
+// tools/solve.js candelabrul        folosește SOLVER_ZONES pentru raportul pe zone al secțiunii navă.
 //
 // Fiecare modificare are `mod` (sau `remove`) = explicația în română: *ce* s-a schimbat și *de ce*.
 'use strict';
@@ -91,7 +91,8 @@ const SOLVER_ZONES = [
 ];
 
 module.exports = {
-  name: 'Nivelul 3',                        // numele afișat (la fel ca în levels/index.js)
+  order: 3,                                 // locul în meniul „Alege nivelul” (null = ciornă, nu apare în joc);
+                                            // numele afișat e automat: „Nivelul <locul>” (sau `title`, dacă e dat)
   speed: 10.386,                            // blocuri/secundă
   startX: 0,
   shipBounds: { floor: 0, ceiling: 10 },    // podeaua și tavanul zonei de zbor a navei

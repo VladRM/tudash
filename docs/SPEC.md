@@ -6,35 +6,41 @@ Toate fișierele sunt JS simplu, încărcabil atât în browser cu `<script src>
 (function (root) { const X = {...}; root.LEVELS = root.LEVELS || {}; root.LEVELS['<slug>'] = X; if (typeof module !== 'undefined' && module.exports) module.exports = X; })(typeof window !== 'undefined' ? window : globalThis);
 ```
 
-Datele pe niveluri stau în hărți globale (`window.TRANSCRIPTIONS`, `window.LEVELS`, `window.SOLUTIONS`, cheia = slug-ul nivelului), iar `window.LEVEL_INDEX` e lista nivelurilor construite.
+Datele pe niveluri stau în hărți globale (`window.TRANSCRIPTIONS`, `window.LEVELS`, `window.SOLUTIONS`, cheia = slug-ul nivelului), iar `window.LEVEL_INDEX` e lista tuturor nivelurilor (generată; și ciornele, cu `draft: true`). Temele: `window.TUDASH_THEMES['<slug>']`.
 
 ## Structura proiectului
 
 ```
-drawings/nivel_<N>_<a|b|…>.jpeg   pozele desenelor (nu se modifică; stau mereu aici, nu în folderele nivelurilor)
-levels/index.js                   window.LEVEL_INDEX — [{ slug, name, order, drawings }], doar nivelurile construite;
-                                  ordinea în meniu = `order`, nu slug-ul (exportabil și în Node)
+drawings/<slug>_<a|b|…>.<ext>     pozele desenelor (nu se modifică; stau mereu aici, nu în folderele nivelurilor)
+levels/index.js                   GENERAT (tools/levels.js) — window.LEVEL_INDEX = [{ slug, name, order, drawings, draft }],
+                                  toate folderele din levels/, și ciornele (draft: true, order: null); publicate întâi, după
+                                  `order`, apoi ciornele (exportabil și în Node)
 levels/<slug>/transcription.js    window.TRANSCRIPTIONS['<slug>'] — transcrierea fidelă în pixeli din poze (+ toBlocks)
-levels/<slug>/mods.js             DOAR Node (CommonJS): modificările de jucabilitate + opțiunile nivelului
+levels/<slug>/mods.js             DOAR Node (CommonJS): modificările de jucabilitate + opțiunile nivelului (și `order`)
+levels/<slug>/theme.js            (opțional) window.TUDASH_THEMES['<slug>'] — culorile și muzica nivelului (doar joc)
 levels/<slug>/level.js            window.LEVELS['<slug>'] — nivelul jucabil, în blocuri (generat, cu modificările marcate)
 levels/<slug>/solution.js         window.SOLUTIONS['<slug>'] — generat de tools/solve.js (dovada că se poate termina)
 engine/physics.js                 window.GDPhysics — fizica deterministă (folosită de joc ȘI de solver)
-tools/levels.js                   ajutoare Node comune (căi, index, listarea nivelurilor)
-tools/build_level.js              node tools/build_level.js <slug> | --all -> generează levels/<slug>/level.js
-tools/solve.js                    node tools/solve.js <slug> | --all -> scrie levels/<slug>/solution.js + raport în consolă
-game/themes.js                    window.TUDASH_THEMES — tema fiecărui nivel după slug: culori (suprascriu V din render.js) +
-                                  muzică (date pentru audio.js: bpm, acorduri, arpegiu, tobe); `default` = nivelul 3
+tools/levels.js                   ajutoare Node comune (căi, listarea nivelurilor, registrul generat, levelHash)
+tools/build_level.js              node tools/build_level.js <slug> | --all -> generează levels/<slug>/level.js (+ registrul)
+tools/solve.js                    node tools/solve.js <slug> | --all -> scrie levels/<slug>/solution.js + raport (+ registrul)
+tools/new_level.js                node tools/new_level.js <slug> <poza1> [poza2 …] -> ciornă nouă (poze, transcriere, mods, temă)
+tools/check.js                    node tools/check.js -> verifică tot, nu scrie nimic (cod 1 la orice problemă; rulat în CI)
+game/themes.js                    tema `default` (= nivelul „candelabrul”) + formatul temelor: culori (suprascriu V din
+                                  render.js) + muzică (date pentru audio.js: bpm, acorduri, arpegiu, tobe)
 mockup.html                       mock-up-ul nestilizat (?level=<slug>)
 ```
 
-`index.html` încarcă `levels/index.js` și apoi, explicit, câte o pereche de `<script>` pe nivel (`levels/<slug>/level.js`, `levels/<slug>/solution.js`) — un nivel nou are nevoie de două taguri noi acolo.
+Un nivel = folderul lui, `levels/<slug>/`; nu se înregistrează de mână nicăieri. `index.html` încarcă `levels/index.js` și apoi blocul generat dintre `<!-- niveluri: … -->` și `<!-- /niveluri -->`: pentru fiecare nivel publicat, în ordinea din meniu, `levels/<slug>/level.js`, `solution.js` și `theme.js` (dacă există); apoi `game/themes.js` (care doar adaugă `default`, fără să șteargă temele nivelurilor). `levels/index.js` și blocul din `index.html` le scrie `writeRegistry()` din `tools/levels.js`, la finalul lui `build_level.js` și `solve.js` (doar dacă s-a schimbat ceva).
 
-Nivelurile existente sunt `nivel-1`, `nivel-2` și **nivelul 3** (slug `nivel-3`, `order: 3`): `drawings/nivel_3_a.jpeg` = secțiunea cub, `drawings/nivel_3_b.jpeg` = secțiunea navă.
+Slug-ul e numele permanent al nivelului (folder, poze, recordul `tudash.best.<slug>`); locul în meniu e `order` din `mods.js`, iar numele afișat e automat: `Nivelul <locul>` (locul = poziția de la 1 printre nivelurile publicate, după `order`), sau `title` din `mods.js`, dacă e dat. Dacă totuși se redenumește un folder, `SLUG_RENAMES` din `game/main.js` mută recordurile și linkurile vechi.
+
+Nivelurile existente: `monstrul` (`order: 1`), `scara` (`order: 2`) și `candelabrul` (`order: 3`, primul construit): `drawings/candelabrul_a.jpeg` = secțiunea cub, `drawings/candelabrul_b.jpeg` = secțiunea navă.
 
 ### `levels/<slug>/transcription.js`
 
 `window.TRANSCRIPTIONS['<slug>']` are câmpurile `slug`, `images[]`, `objects[]` și `toBlocks`. Câmpuri notabile în `images[]`:
-- `src` — calea pozei față de rădăcina proiectului (ex. `'drawings/nivel_3_a.jpeg'`);
+- `src` — calea pozei față de rădăcina proiectului (ex. `'drawings/candelabrul_a.jpeg'`);
 - `mode` — `'cube'` sau `'ship'` (o secțiune de val se face cu portaluri adăugate în mods.js, pe o foaie `'ship'`). Pe o foaie `'ship'`, obiectele desenate la mai puțin de 0.8 blocuri de tavan se lipesc de `shipBounds.ceiling`.
 
 Finalul nivelului = marginea din dreapta a obiectului `{ kind: 'portal', mode: 'finish' }` (golul porții finale).
@@ -43,20 +49,20 @@ Finalul nivelului = marginea din dreapta a obiectului `{ kind: 'portal', mode: '
 
 ### `levels/<slug>/mods.js`
 
-Modul CommonJS (doar pentru unelte) care exportă: `name`, `speed`, `startX`, `shipBounds`, `extraX` (blocuri în plus lăsate înaintea unei foi, per imagine, ex. `{ img2: 2 }`), `mods` (tabelul de modificări, construit în fișier cu ajutorul `mods([...], {...})`; o intrare cu `add: { type, x, y, … }` adaugă un obiect NEdesenat, cu cheia drept id, `src: null` și `mod` obligatoriu — ex. portalurile spre val de la nivelul 2), `notes`, `solverZones` (zonele secțiunii navă pentru raportul solverului) și, opțional, `finishX` (suprascrie finalul dedus din transcriere).
+Modul CommonJS (doar pentru unelte) care exportă: `order` (locul în meniu; `null` = ciornă, nu apare în joc), opțional `title` (numele afișat, altfel `Nivelul <loc>`), `speed`, `startX`, `shipBounds`, `extraX` (blocuri în plus lăsate înaintea unei foi, per imagine, ex. `{ img2: 2 }`), `mods` (tabelul de modificări, construit în fișier cu ajutorul `mods([...], {...})`; o intrare cu `add: { type, x, y, … }` adaugă un obiect NEdesenat, cu cheia drept id, `src: null` și `mod` obligatoriu — ex. portalurile spre val de la nivelul 2), `notes`, `solverZones` (zonele secțiunii navă pentru raportul solverului) și, opțional, `finishX` (suprascrie finalul dedus din transcriere).
 
 ## Coordonate
 
 - Unitatea = 1 bloc. `x` crește spre dreapta, `y` crește în SUS, podeaua este `y = 0`.
 - Pentru obiecte dreptunghiulare `(x, y)` = colțul stânga-jos, `w`, `h` = dimensiuni.
-- Conversia din poză: `TRANSCRIPTIONS['<slug>'].toBlocks(imgId, px, py)` (pxPerBlockX = 29.333, pxPerBlockY = 44; la nivelul 3: img1 începe la x = 10, img2 la x = 80).
+- Conversia din poză: `TRANSCRIPTIONS['<slug>'].toBlocks(imgId, px, py)` (pxPerBlockX = 29.333, pxPerBlockY = 44; la nivelul „candelabrul”: img1 începe la x = 10, img2 la x = 80).
 
 ## `levels/<slug>/level.js` → `window.LEVELS['<slug>']`
 
 ```js
-LEVELS['nivel-3'] = {
-  slug: 'nivel-3',
-  name: 'Nivelul 3',
+LEVELS['candelabrul'] = {
+  slug: 'candelabrul',
+  name: 'Nivelul 3',          // generat: `title` din mods.js sau „Nivelul <locul în meniu>”
   speed: 10.386,              // blocuri/secundă (viteza normală din GD)
   startX: 0,                  // jucătorul pornește cu colțul stânga-jos la (startX, 0), mod cub
   finishX: 149,               // (exemplu) trecerea de acest x (în mod oarecare, viu) = nivel terminat
@@ -117,8 +123,8 @@ Constante de pornire (asemănătoare GD; pot fi ajustate puțin dacă e nevoie, 
 ## `levels/<slug>/solution.js` → `window.SOLUTIONS['<slug>']` (generat)
 
 ```js
-SOLUTIONS['nivel-3'] = {
-  generatedAt: 'ISO date', levelHash: '…',
+SOLUTIONS['candelabrul'] = {
+  generatedAt: 'ISO date', levelHash: '…',   // sha1(nivelul fără `name` + engine/physics.js), verificat de tools/check.js
   fps: 240,
   holds: [[startStep, endStep], ...],      // intervale în care butonul e ținut (pași de 240 Hz)
   trace: [[x, y, mode, holding], ...],     // eșantionat la fiecare 4 pași (60 Hz); (x,y) = colțul stânga-jos

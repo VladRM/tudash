@@ -5,9 +5,10 @@
  * cu interpolare între starea precedentă și cea curentă. Intrarea („butonul ținut") se citește
  * la fiecare pas de simulare.
  *
- * Nivelurile: toate cele din window.LEVELS (încărcate cu <script src> în index.html), în ordinea din
- * window.LEVEL_INDEX (levels/index.js, câmpul `order`). Nivelul se alege pe ecranul de start
- * („Alege nivelul") sau cu ?level=<slug>; ultimul ales e ținut minte (localStorage 'tudash.level').
+ * Nivelurile: toate cele din window.LEVELS (încărcate cu <script src> în blocul generat din index.html), în
+ * ordinea din window.LEVEL_INDEX (levels/index.js, generat; câmpul `order`; ciornele, draft: true, nu apar).
+ * Nivelul se alege pe ecranul de start („Alege nivelul") sau cu ?level=<slug>; ultimul ales e ținut minte
+ * (localStorage 'tudash.level'). Slug-urile vechi trec prin SLUG_RENAMES.
  *
  * Pentru inspecție / teste: window.__game (stare, încercări, fază, slug, selectLevel etc.).
  */
@@ -28,32 +29,60 @@
   // ─────────── localStorage (orice acces poate arunca: mod privat, file:// etc.) ───────────
   function lsGet(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { window.localStorage.setItem(k, v); } catch (e) { /* ignorăm */ } }
-  // migrare (o singură dată): înainte era un singur nivel, cu recordul în 'nivelulDinDesen.best'
-  if (lsGet(lsBestKey('nivel-3')) == null && lsGet('nivelulDinDesen.best') != null) lsSet(lsBestKey('nivel-3'), lsGet('nivelulDinDesen.best'));
-  // migrare (o singură dată): nivelurile 1 și 2 și-au schimbat locurile (cel cu monstrul e acum Nivelul 1, cel cu
-  // culoarul de valuri e Nivelul 2), deci recordurile și ultimul nivel ales se mută odată cu conținutul lor
+  // ─────────── slug-uri redenumite (ex. linkuri vechi ?level=nivel-1, recorduri salvate sub numele vechi) ───────────
+  // Un slug nu se mai schimbă când se schimbă ordinea nivelurilor (ordinea = `order` din mods.js). Dacă totuși
+  // redenumești un folder din levels/, adaugă aici o intrare nouă 'vechi': 'nou' (la final): recordurile, ultimul
+  // nivel ales și linkurile vechi se mută singure, o singură dată pentru fiecare intrare.
+  const SLUG_RENAMES = { 'nivel-1': 'monstrul', 'nivel-2': 'scara', 'nivel-3': 'candelabrul' };
+  const LS_RENAMED = 'tudash.renamed';           // intrările din SLUG_RENAMES deja aplicate (slug-uri vechi, cu virgulă)
+  function renamedSlug(slug) {                   // urmează lanțul de redenumiri (a -> b -> c)
+    for (let i = 0; i < 10 && slug && Object.prototype.hasOwnProperty.call(SLUG_RENAMES, slug); i++) slug = SLUG_RENAMES[slug];
+    return slug;
+  }
   try {
-    if (lsGet('tudash.swap12') == null) {
-      const b1 = lsGet(lsBestKey('nivel-1')), b2 = lsGet(lsBestKey('nivel-2'));
-      const put = (k, v) => { try { if (v == null) window.localStorage.removeItem(k); else window.localStorage.setItem(k, v); } catch (e) { /* ignorăm */ } };
-      put(lsBestKey('nivel-1'), b2);
-      put(lsBestKey('nivel-2'), b1);
-      const last = lsGet(LS_LEVEL);
-      if (last === 'nivel-1') lsSet(LS_LEVEL, 'nivel-2');
-      else if (last === 'nivel-2') lsSet(LS_LEVEL, 'nivel-1');
-      lsSet('tudash.swap12', '1');
+    const lsDel = (k) => { try { window.localStorage.removeItem(k); } catch (e) { /* ignorăm */ } };
+    const applied = (lsGet(LS_RENAMED) || '').split(',').filter(Boolean);
+    if (!applied.length) {
+      // migrările de dinainte de redenumire (pentru un browser care nu le-a rulat încă), în ordinea lor:
+      // a) înainte era un singur nivel, cu recordul în 'nivelulDinDesen.best' (nivelul cu slug-ul 'nivel-3')
+      if (lsGet(lsBestKey('nivel-3')) == null && lsGet('nivelulDinDesen.best') != null) lsSet(lsBestKey('nivel-3'), lsGet('nivelulDinDesen.best'));
+      // b) nivelurile 1 și 2 și-au schimbat locurile (cel cu monstrul a devenit Nivelul 1), deci recordurile și
+      //    ultimul nivel ales s-au mutat odată cu conținutul lor
+      if (lsGet('tudash.swap12') == null) {
+        const b1 = lsGet(lsBestKey('nivel-1')), b2 = lsGet(lsBestKey('nivel-2'));
+        const put = (k, v) => { if (v == null) lsDel(k); else lsSet(k, v); };
+        put(lsBestKey('nivel-1'), b2);
+        put(lsBestKey('nivel-2'), b1);
+        const last = lsGet(LS_LEVEL);
+        if (last === 'nivel-1') lsSet(LS_LEVEL, 'nivel-2');
+        else if (last === 'nivel-2') lsSet(LS_LEVEL, 'nivel-1');
+        lsSet('tudash.swap12', '1');
+      }
+    }
+    // redenumirile încă neaplicate: recordul trece la slug-ul nou (doar dacă acolo nu e deja unul), la fel ultimul nivel ales
+    for (const from of Object.keys(SLUG_RENAMES)) {
+      if (applied.includes(from)) continue;
+      const to = SLUG_RENAMES[from], old = lsGet(lsBestKey(from));
+      if (old != null) {
+        if (lsGet(lsBestKey(to)) == null) lsSet(lsBestKey(to), old);
+        lsDel(lsBestKey(from));
+      }
+      if (lsGet(LS_LEVEL) === from) lsSet(LS_LEVEL, to);
+      applied.push(from);
+      lsSet(LS_RENAMED, applied.join(','));
     }
   } catch (e) { /* ignorăm */ }
   const readBest = (slug) => Math.max(0, Math.min(100, Number(lsGet(lsBestKey(slug))) || 0));
 
   // ─────────── nivelurile ───────────
-  // lista din levels/index.js (sortată după `order`), doar cu nivelurile chiar încărcate; nivelurile
-  // încărcate dar lipsă din index vin la final
+  // lista din levels/index.js (sortată după `order`), fără ciorne și doar cu nivelurile chiar încărcate (level.js
+  // din blocul generat din index.html); nivelurile încărcate dar lipsă din index vin la final
   const LEVELS = window.LEVELS || {}, SOLUTIONS = window.SOLUTIONS || {};
-  const levelList = (window.LEVEL_INDEX || []).filter((e) => LEVELS[e.slug]).slice().sort((a, b) => a.order - b.order)
+  const INDEX = window.LEVEL_INDEX || [];
+  const levelList = INDEX.filter((e) => !e.draft && e.order != null && LEVELS[e.slug]).slice().sort((a, b) => a.order - b.order)
     .map((e) => ({ slug: e.slug, name: e.name || LEVELS[e.slug].name || e.slug, order: e.order }));
   for (const slug of Object.keys(LEVELS)) {
-    if (!levelList.some((e) => e.slug === slug)) levelList.push({ slug, name: LEVELS[slug].name || slug, order: Infinity });
+    if (!levelList.some((e) => e.slug === slug) && !INDEX.some((e) => e.slug === slug && e.draft)) levelList.push({ slug, name: LEVELS[slug].name || slug, order: Infinity });
   }
   if (!levelList.length) throw new Error('Niciun nivel încărcat (window.LEVELS e gol) — vezi index.html.');
 
@@ -90,7 +119,7 @@
     SOLUTION = SOLUTIONS[slug] || null;
     sim = P.create(LEVEL);
     R = window.GDRender.create(canvas, LEVEL, sim);
-    // muzica nivelului (culorile le ia renderer-ul din aceeași temă, game/themes.js)
+    // muzica nivelului (culorile le ia renderer-ul din aceeași temă: levels/<slug>/theme.js sau `default` din game/themes.js)
     { const T = window.TUDASH_THEMES || {}; A.setTheme(((T[slug] || T.default || {}).music) || null); }
     objById = {};
     for (const o of LEVEL.objects) objById[o.id] = o;
@@ -508,10 +537,10 @@
   try {
     const q = new URLSearchParams(window.location.search);
     auto = q.get('auto') === '1';
-    urlLevel = q.get('level');
+    urlLevel = renamedSlug(q.get('level'));   // linkurile cu slug-uri vechi merg mai departe
   } catch (e) { auto = /[?&]auto=1\b/.test(String(window.location.search)); }
   if (urlLevel && !LEVELS[urlLevel]) console.warn('Tudash: nivel necunoscut în ?level=: ' + urlLevel);
-  const saved = lsGet(LS_LEVEL);
+  const saved = renamedSlug(lsGet(LS_LEVEL));
   setLevel(LEVELS[urlLevel] ? urlLevel : LEVELS[saved] ? saved : levelList[0].slug);
   buildLevelPicker();
   updateMuteButton();

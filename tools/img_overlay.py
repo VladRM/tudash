@@ -7,11 +7,11 @@ Necesită Pillow și node (transcrierea e citită prin node).
 
     python tools/img_overlay.py SLUG_SAU_CALE OUT_DIR [Y_SUS]
 
-SLUG_SAU_CALE = slug-ul nivelului (ex. nivel-3 → levels/nivel-3/transcription.js) sau calea unui
+SLUG_SAU_CALE = slug-ul nivelului (ex. candelabrul → levels/candelabrul/transcription.js) sau calea unui
 fișier de transcriere. Pozele (images[].src) sunt căi față de rădăcina proiectului (ex. drawings/...).
 
 Exemplu:
-    python tools/img_overlay.py nivel-3 /tmp/overlay      # scrie overlay_img1.png, overlay_img2.png
+    python tools/img_overlay.py candelabrul /tmp/overlay      # scrie overlay_img1.png, overlay_img2.png
 
 Culori: albastru = block, verde = slab, roșu = țepi, portocaliu = orb, magenta = pad,
 violet = portal, turcoaz = linie decorativă.

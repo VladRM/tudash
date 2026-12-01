@@ -1,4 +1,4 @@
-// Nivelul 2 — transcrierea FIDELĂ a celor două desene (drawings/nivel_2_a.jpeg, drawings/nivel_2_b.jpeg;
+// Nivelul „scara” — transcrierea FIDELĂ a celor două desene (drawings/scara_a.jpeg, drawings/scara_b.jpeg;
 // coordonate în pixeli din pozele originale 2048x1536).
 // Nu conține nicio modificare de jucabilitate — acelea sunt în mods.js (aplicate de tools/build_level.js).
 //
@@ -9,7 +9,7 @@
 //      foaia 1 (cub): 47.5 px; foaia 2 (navă): 45.5 px (poza e făcută puțin mai de departe).
 //    Verificare: pe foaia 1 treptele urcă exact câte un pătrățel (2, 3, 4, 5 blocuri), rândul de blocuri
 //    stă la 3–4, platforma de sus la 9 și acoperișul la 11; pe foaia 2 tavanul e la 26 de pătrățele de podea.
-//  - pxPerBlockX = pxPerBlockY / 1.5: întindere orizontală UNIFORMĂ de 1.5× pe ambele foi (ca la nivelul 3).
+//  - pxPerBlockX = pxPerBlockY / 1.5: întindere orizontală UNIFORMĂ de 1.5× pe ambele foi (ca la nivelul „candelabrul”).
 //    La 1:1 treptele sunt la 2 blocuri una de alta și urcă câte 1: un salt urcă 1 bloc abia după ~4 blocuri,
 //    deci treptele nu se pot lua una câte una (fereastra ~0–50 ms); la fel golurile de 1 pătrățel dintre
 //    șirurile de țepi. Cu 1.5× treptele și golurile devin comode. Prețul: un șir de țepi desenat pe 3
@@ -24,9 +24,9 @@
   const PY1 = 47.5, PY2 = 45.5, STRETCH = 1.5;
   const images = [
     // foaia 1 începe la x = 5: primul obstacol (blocurile de pe podea, px 157) ajunge la x = 10 → 10 blocuri de elan
-    { id: 'img1', src: 'drawings/nivel_2_a.jpeg', mode: 'cube', widthPx: 2048, heightPx: 1536, floorPy: 1310, xOffset: 5, pxPerBlockX: PY1 / STRETCH, pxPerBlockY: PY1 },
-    // foaia 2 continuă imediat după foaia 1 (5 + 2048 / 31.67 = 69.7 → 70), ca la nivelul 3
-    { id: 'img2', src: 'drawings/nivel_2_b.jpeg', mode: 'ship', widthPx: 2048, heightPx: 1536, floorPy: 1445, xOffset: 70, pxPerBlockX: PY2 / STRETCH, pxPerBlockY: PY2 },
+    { id: 'img1', src: 'drawings/scara_a.jpeg', mode: 'cube', widthPx: 2048, heightPx: 1536, floorPy: 1310, xOffset: 5, pxPerBlockX: PY1 / STRETCH, pxPerBlockY: PY1 },
+    // foaia 2 continuă imediat după foaia 1 (5 + 2048 / 31.67 = 69.7 → 70), ca la nivelul „candelabrul”
+    { id: 'img2', src: 'drawings/scara_b.jpeg', mode: 'ship', widthPx: 2048, heightPx: 1536, floorPy: 1445, xOffset: 70, pxPerBlockX: PY2 / STRETCH, pxPerBlockY: PY2 },
   ];
 
   // kind:
@@ -151,8 +151,8 @@
     return { x: im.xOffset + px / im.pxPerBlockX, y: (im.floorPy - py) / im.pxPerBlockY };
   }
 
-  const T = { slug: 'nivel-2', images, objects, image, toBlocks };
+  const T = { slug: 'scara', images, objects, image, toBlocks };
   root.TRANSCRIPTIONS = root.TRANSCRIPTIONS || {};
-  root.TRANSCRIPTIONS['nivel-2'] = T;
+  root.TRANSCRIPTIONS['scara'] = T;
   if (typeof module !== 'undefined' && module.exports) module.exports = T;
 })(typeof window !== 'undefined' ? window : globalThis);

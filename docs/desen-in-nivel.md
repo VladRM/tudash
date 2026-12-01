@@ -18,42 +18,51 @@ modificările de jucabilitate se fac separat, una câte una, fiecare cu motivul 
 
 ## 0. Structura pe niveluri și lista „Nivel nou”
 
-Fiecare nivel are propriul folder; uneltele și jocul primesc **slug-ul** nivelului (ex. `nivel-3`):
+Un nivel = un folder `levels/<slug>/`; nimic altceva nu se editează de mână ca să-l adaugi. Slug-ul e un nume
+stabil, care **nu** spune locul în meniu (ex. `monstrul`, `scara`, `candelabrul`); locul îl dă `order` din `mods.js`.
 
 ```
-drawings/nivel_<N>_a.jpeg, nivel_<N>_b.jpeg, …   pozele desenelor (stau mereu aici, nu în folderul nivelului)
-levels/index.js                   lista nivelurilor construite (slug, name, order, drawings) → window.LEVEL_INDEX
+drawings/<slug>_a.jpeg, <slug>_b.jpeg, …   pozele desenelor (stau mereu aici, nu în folderul nivelului)
 levels/<slug>/transcription.js    window.TRANSCRIPTIONS['<slug>'] — transcrierea fidelă (images[].src, images[].mode)
-levels/<slug>/mods.js             doar Node: MODS, NOTES, solverZones, extraX, name/speed/startX/shipBounds
+levels/<slug>/mods.js             doar Node: order, title?, MODS, NOTES, solverZones, extraX, speed/startX/shipBounds
+levels/<slug>/theme.js            (opțional) culori și muzică → window.TUDASH_THEMES['<slug>']; fără el: tema implicită
 levels/<slug>/level.js            generat → window.LEVELS['<slug>']
 levels/<slug>/solution.js         generat → window.SOLUTIONS['<slug>']
+levels/index.js                   generat: toate nivelurile, și ciornele → window.LEVEL_INDEX
+index.html                        blocul <!-- niveluri … --> e generat: scripturile nivelurilor publicate
 ```
 
-- Regulile legate de foi sunt date, nu cod: `images[].mode` (`'cube'` | `'ship'`; pe o foaie `ship`, obiectele de la
-  mai puțin de 0.8 blocuri de tavan se lipesc de `shipBounds.ceiling`) și obiectul `{kind:'portal', mode:'finish'}`
-  (finalul = marginea lui din dreapta).
-- `node tools/build_level.js <slug>` / `node tools/solve.js <slug>` (sau `--all`); fără slug afișează nivelurile.
-- Jocul are ecranul „Alege nivelul” (ordinea = `order` din `levels/index.js`), recorduri per nivel
-  (`tudash.best.<slug>`) și `index.html?level=<slug>`; `mockup.html?level=<slug>` arată un nivel în mock-up.
-- Niveluri existente: `nivel-1`, `nivel-2` și **nivelul 3** (`nivel-3`, primul construit): `drawings/nivel_3_a.jpeg` (cub) și
-  `nivel_3_b.jpeg` (navă).
-  Referință pentru format: `levels/nivel-3/transcription.js` și `levels/nivel-3/mods.js`.
+- `order` (număr) = locul în meniul „Alege nivelul”; `order: null` = **ciornă** (nu apare în joc, doar în unelte).
+  Numele afișat e automat, „Nivelul <loc>” (sau `title` din `mods.js`, dacă vrei un nume anume). Ca să schimbi
+  ordinea nivelurilor schimbi doar `order` și rulezi `build_level.js --all`: recordurile jucătorului (`tudash.best.<slug>`)
+  rămân valabile, iar soluțiile nu trebuie refăcute (amprenta `levelHash` nu include numele).
+- `levels/index.js` și blocul din `index.html` se rescriu singure la finalul lui `build_level.js` și `solve.js`.
+- Regulile legate de foi sunt date, nu cod: `images[].mode` (`'cube'` | `'ship'`; pe o foaie `ship`,
+  obiectele de la mai puțin de 0.8 blocuri de tavan se lipesc de `shipBounds.ceiling`) și obiectul
+  `{kind:'portal', mode:'finish'}` (finalul = marginea lui din dreapta).
+- Redenumirea unui nivel: `git mv` folderul și pozele, apoi adaugă perechea veche → nouă în `SLUG_RENAMES` din
+  `game/main.js` (mută recordurile salvate și face ca linkurile vechi `?level=` să meargă).
+- Referință pentru format: `levels/candelabrul/transcription.js` și `levels/candelabrul/mods.js`.
 
-**Nivel nou** (N = numărul nivelului):
+**Nivel nou:**
 
-1. Pozele → `drawings/nivel_N_a.jpeg`, `nivel_N_b.jpeg`, … (în ordinea foilor).
-2. `levels/nivel-N/transcription.js` (copiază formatul din `levels/nivel-3/transcription.js`, pune `slug`,
-   `images` cu `src` și `mode`, iar finalul ca portal `mode:'finish'`) și `levels/nivel-N/mods.js` (copiază
-   scheletul din `levels/nivel-3/mods.js`, cu `MODS`, `NOTES` și `solverZones` goale).
-3. `node tools/build_level.js nivel-N && node tools/solve.js nivel-N`.
-4. Adaugă intrarea în `levels/index.js` (`slug`, `name`, `order`, `drawings`).
-5. Adaugă în `index.html` cele două taguri `<script>`: `levels/nivel-N/level.js` și `levels/nivel-N/solution.js`.
-6. (Opțional) Tema nivelului — culori și muzică proprii: adaugă `'nivel-N'` în `game/themes.js` (fără ea nivelul
-   primește tema implicită, adică aspectul și muzica nivelului 3). Temele sunt doar de joc: nu schimbă soluția.
-7. Verifică `mockup.html?level=nivel-N` și `index.html?level=nivel-N&auto=1`.
+1. `node tools/new_level.js <slug> <poza1> [poza2 …]` — copiază pozele în `drawings/<slug>_a.jpeg`, … și face
+   ciorna: `transcription.js` (foi necalibrate, fără obiecte), `mods.js` (`order: null`) și `theme.js` (culori
+   alese din slug, muzica implicită).
+2. Transcrierea, în **trasor**: `tools/tracer.html?level=<slug>` (merge și din `file://`). Calibrezi fiecare foaie
+   (podeaua, mărimea pătrățelului, modul), desenezi obiectele peste poză și vezi pe loc cum devin blocuri de joc;
+   apoi „Exportă transcription.js” și pui fișierul în `levels/<slug>/`. Detalii: secțiunea 2. Se poate scrie și
+   de mână, după secțiunile 1–3 de mai jos.
+3. `node tools/build_level.js <slug> && node tools/solve.js <slug>`; modificările de jucabilitate în `mods.js` (pașii 4–5).
+4. Publicarea: pune `order` în `mods.js`, apoi `node tools/build_level.js --all` (numele „Nivelul N” se recalculează).
+5. (Opțional) Tema: culori și muzică proprii în `levels/<slug>/theme.js` (formatul e descris în `game/themes.js`).
+   Temele sunt doar de joc: nu schimbă soluția.
+6. `node tools/check.js` — verifică tot, fără să scrie nimic: `level.js` și soluțiile la zi, rejucarea fiecărei
+   soluții până la final, desenele, explicațiile din `MODS`, registrul. Rulează și pe GitHub la fiecare push.
+7. Verifică `mockup.html?level=<slug>` și `index.html?level=<slug>&auto=1` (demo-ul trebuie să termine nivelul).
 
-Verificare după orice refactorizare a uneltelor: `node tools/solve.js nivel-3` dă aceleași `holds` ca înainte,
-iar `index.html?level=nivel-3&auto=1` termină nivelul la pasul 3444.
+Verificare după orice refactorizare a uneltelor: `node tools/check.js` (rejucarea soluțiilor), iar
+`index.html?level=candelabrul&auto=1` termină nivelul la pasul 3444.
 
 ---
 
@@ -88,10 +97,22 @@ Dacă un simbol e ambiguu (ex. un tip nou de portal, un cerc de altă culoare, o
 
 ## 2. Transcrierea fidelă (`levels/<slug>/transcription.js`)
 
+**Cu trasorul (recomandat):** `tools/tracer.html?level=<slug>` (sau fără `?level`, pentru lista nivelurilor,
+„Nivel nou, din poze” ori un `transcription.js` de pe disc). Pe fiecare foaie: „Calibrează” (clic pe podea, apoi
+pe două linii ale caietului aflate la N pătrățele; întinderea pe orizontală e un câmp separat), alege modul foii,
+apoi desenează obiectele cu uneltele din bară (bloc, platformă, țepi, orb, pad, portal, linie; `?` arată
+scurtăturile). Linia galbenă punctată = ce devine obiectul în joc (aceeași conversie ca `build_level.js`, din
+`tools/convert.js`), iar lista „scoase” arată ce se pierde la conversie și de ce. Lucrul se salvează singur în
+browser; la final „Exportă transcription.js” → pune fișierul în `levels/<slug>/`. Exportul scrie obiectele ca listă
+simplă (buclele și comentariile din fișierul vechi se pierd), iar `mods.js` nu e citit (tavanul navei și `extraX`
+se pun în „Setări”), deci previzualizarea arată conversia fidelă, fără modificări.
+
+**De mână** (sau ca să verifici trasorul):
+
 Măsoară coordonatele în pixelii pozei originale (nu în imaginea micșorată pe care o vezi):
 
 ```bash
-python tools/img_grid.py drawings/nivel_3_a.jpeg /tmp/g1a.png 0 750 1150 1500 1.6     # x0 x1 y0 y1 scală
+python tools/img_grid.py drawings/candelabrul_a.jpeg /tmp/g1a.png 0 750 1150 1500 1.6     # x0 x1 y0 y1 scală
 ```
 
 Fă 3 decupaje pe lățime pentru fiecare foaie (ex. `0–750`, `650–1400`, `1350–2048`) — grila arată
@@ -109,7 +130,7 @@ Pentru fiecare foaie notează:
 Setează pe fiecare foaie `mode` (`'cube'` sau `'ship'`), iar finalul nivelului îl marchezi cu portalul
 `{kind:'portal', mode:'finish'}` (marginea lui din dreapta = `finishX`).
 
-Apoi scrie obiectele în formatul din `levels/nivel-3/transcription.js` (tipuri: `block`, `slab`, `spikes`, `orb`,
+Apoi scrie obiectele în formatul din `levels/candelabrul/transcription.js` (tipuri: `block`, `slab`, `spikes`, `orb`,
 `pad`, `portal`, `line`), fiecare cu `id` unic (`i<foaie>_<nume>`), `img` și o `note` în română care
 spune ce e („Stâlpul T 1 — bara de sus”). Notele apar în mock-up și ajută mult la discuții.
 
@@ -125,7 +146,7 @@ Sfaturi:
 ## 3. Verificare prin suprapunere
 
 ```bash
-python tools/img_overlay.py nivel-3 /tmp/overlay        # slug (sau cale-transcriere), director, [Y_SUS]; scrie overlay_img1.png, overlay_img2.png
+python tools/img_overlay.py candelabrul /tmp/overlay        # slug (sau cale-transcriere), director, [Y_SUS]; scrie overlay_img1.png, overlay_img2.png
 ```
 
 Deschide PNG-urile cu Read și compară: fiecare contur colorat trebuie să stea peste linia desenată.
@@ -255,7 +276,10 @@ val), portaluri de viteză, obiecte care se mișcă, monede. Motorul trebuie să
   sistemului: `python3 -m venv <scratchpad>/venv && <scratchpad>/venv/bin/pip install pillow`, apoi
   rulează scripturile cu `<scratchpad>/venv/bin/python`.
 - `tools/build_level.js`, `tools/solve.js` — Node (fără dependențe).
-- `tools/levels.js` — ajutoare Node comune (căi, index, listarea nivelurilor).
+- `tools/levels.js` — ajutoare Node comune (căi, registrul generat: `levels/index.js` + blocul din `index.html`, `levelHash`).
+- `tools/new_level.js` — ciorna unui nivel nou din poze; `tools/check.js` — verificarea completă (și în GitHub Actions).
+- `tools/tracer.html` (+ `tracer.js`, `tracer_export.js`, `tracer.css`) — trasorul din secțiunea 2;
+  `tools/convert.js` — conversia pixeli → blocuri, comună cu `build_level.js`.
 - Specificația formatelor și a fizicii: [SPEC.md](SPEC.md).
 
 Împărțirea muncii care a mers bine la nivelul 3: interpretarea și transcrierea le face agentul

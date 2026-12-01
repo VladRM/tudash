@@ -3,6 +3,7 @@
 // Dovedește că nivelul (levels/<slug>/level.js) se poate termina cu fizica din engine/physics.js și scrie
 // levels/<slug>/solution.js (window.SOLUTIONS['<slug>'], vezi docs/SPEC.md) + un raport în consolă.
 // Zonele raportului pentru secțiunea navă vin din levels/<slug>/mods.js (solverZones), dacă există.
+// --all = toate nivelurile care au level.js; la final actualizează registrul nivelurilor (tools/levels.js).
 //
 // Reglaje pe bucăți (doar cu un singur nivel; ATENȚIE: rescriu solution.js cu o soluție parțială):
 //   UNTIL=<x> node tools/solve.js <slug>         consideră câștigat la x
@@ -25,7 +26,6 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
 
 const ROOT = path.join(__dirname, '..');
 const L = require('./levels.js');
@@ -496,9 +496,9 @@ function analyze(LEVEL, opts = {}) {
 }
 
 function main() {
-  const slugs = L.slugsFromArgs(process.argv.slice(2), {
+  const { slugs, all } = L.slugsFromArgs(process.argv.slice(2), {
     usage: 'node tools/solve.js <slug> | --all      (opțional: UNTIL=<x>, START=\'x,y,mode\')',
-    what: 'citește levels/<slug>/level.js, scrie levels/<slug>/solution.js',
+    what: 'citește levels/<slug>/level.js, scrie levels/<slug>/solution.js (--all: toate nivelurile care au level.js)',
     needs: ['level.js'],
   });
   if ((process.env.UNTIL || process.env.START) && slugs.length > 1) {
@@ -508,14 +508,17 @@ function main() {
   let ok = true;
   for (const slug of slugs) {
     if (slugs.length > 1) console.log(`\n════════ ${slug} ════════`);
-    ok = solveLevel(slug) && ok;
+    const done = solveLevel(slug);
+    // o ciornă încă neterminabilă nu e o eroare la --all (se lucrează la ea)
+    if (!done && all && (L.registryEntry(slug) || {}).draft) { console.log(`(ciorna ${slug} nu se poate încă termina — mai târziu)`); continue; }
+    ok = done && ok;
   }
+  L.writeRegistry();
   if (!ok) process.exit(1);
 }
 
 function solveLevel(slug) {
 const LEVEL = L.loadLevel(slug);
-const levelPath = L.levelFile(slug, 'level.js');
 const solPath = L.levelFile(slug, 'solution.js');
 const solRel = `levels/${slug}/solution.js`;
 let zones = [];
@@ -565,11 +568,9 @@ const tightest = pressEvents.slice().sort((a, b) => a.windowMs - b.windowMs).sli
   note: `${e.kind === 'jump' ? 'săritură' : 'orb ' + e.id} la x ≈ ${e.x.toFixed(1)}: ${e.windowFromMs} … +${e.windowToMs} ms față de apăsarea din soluție`,
 }));
 
-const levelSrc = fs.readFileSync(levelPath, 'utf8');
-const physSrc = fs.readFileSync(path.join(ROOT, 'engine', 'physics.js'), 'utf8');
 const SOLUTION = {
   generatedAt: new Date().toISOString(),
-  levelHash: crypto.createHash('sha1').update(levelSrc).update(physSrc).digest('hex').slice(0, 12),
+  levelHash: L.levelHash(LEVEL),   // amprenta nivelului + fizicii (verificată de tools/check.js)
   fps: C.FPS,
   holds,
   trace: states.filter((s, t) => s && t % K === 0 || t === states.length - 1).map((s) => [r3(s.x), r3(s.y), s.mode, s.holding ? 1 : 0]),

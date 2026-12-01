@@ -1,14 +1,15 @@
-// Lista nivelurilor din joc (doar cele construite: au level.js + solution.js generate).
-// Ordinea în meniu = câmpul `order` (nu slug-ul). Pentru un nivel nou: vezi docs/desen-in-nivel.md, secțiunea 0.
-//   slug      numele folderului din levels/ (și cheia din window.LEVELS / window.SOLUTIONS)
-//   name      numele afișat jucătorului (la fel ca `name` din levels/<slug>/mods.js)
-//   order     poziția în meniul „Alege nivelul"
-//   drawings  pozele desenelor, față de rădăcina proiectului
+// GENERAT de tools/levels.js (la finalul lui tools/build_level.js și tools/solve.js) — nu edita de mână.
+// Toate nivelurile din levels/, și ciornele. Ordinea și numele vin din levels/<slug>/mods.js (`order`, `title`).
+//   slug      numele folderului din levels/ (și cheia din window.LEVELS / window.SOLUTIONS / window.TUDASH_THEMES)
+//   name      numele afișat jucătorului: `title` din mods.js sau „Nivelul <locul în meniu>” (ciornă: slug-ul)
+//   order     poziția în meniul „Alege nivelul” (null = ciornă)
+//   drawings  pozele desenelor, față de rădăcina proiectului (images[].src din transcription.js)
+//   draft     true = ciornă: nu apare în joc (nici în index.html), doar în unelte (ex. tools/tracer.html)
 (function (root) {
   const LEVEL_INDEX = [
-    { slug: 'nivel-1', name: 'Nivelul 1', order: 1, drawings: ['drawings/nivel_1_a.jpeg', 'drawings/nivel_1_b.jpeg'] },
-    { slug: 'nivel-2', name: 'Nivelul 2', order: 2, drawings: ['drawings/nivel_2_a.jpeg', 'drawings/nivel_2_b.jpeg'] },
-    { slug: 'nivel-3', name: 'Nivelul 3', order: 3, drawings: ['drawings/nivel_3_a.jpeg', 'drawings/nivel_3_b.jpeg'] },
+    { slug: 'monstrul', name: 'Nivelul 1', order: 1, drawings: ['drawings/monstrul_a.jpeg', 'drawings/monstrul_b.jpeg'], draft: false },
+    { slug: 'scara', name: 'Nivelul 2', order: 2, drawings: ['drawings/scara_a.jpeg', 'drawings/scara_b.jpeg'], draft: false },
+    { slug: 'candelabrul', name: 'Nivelul 3', order: 3, drawings: ['drawings/candelabrul_a.jpeg', 'drawings/candelabrul_b.jpeg'], draft: false },
   ];
   root.LEVEL_INDEX = LEVEL_INDEX;
   if (typeof module !== 'undefined' && module.exports) module.exports = LEVEL_INDEX;

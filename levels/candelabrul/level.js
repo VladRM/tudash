@@ -1,8 +1,8 @@
-// GENERAT de tools/build_level.js din levels/nivel-3/transcription.js + levels/nivel-3/mods.js — nu edita de mână; modifică mods.js și rulează din nou.
+// GENERAT de tools/build_level.js din levels/candelabrul/transcription.js + levels/candelabrul/mods.js — nu edita de mână; modifică mods.js și rulează din nou.
 // Nivelul jucabil, în blocuri (vezi docs/SPEC.md). Obiectele schimbate față de desen au `mod` (de ce) și `orig` (geometria fidelă).
 (function (root) {
   const LEVEL = {
-    slug: "nivel-3",
+    slug: "candelabrul",
     name: "Nivelul 3",
     speed: 10.386,
     startX: 0,
@@ -201,6 +201,6 @@
     ],
   };
   root.LEVELS = root.LEVELS || {};
-  root.LEVELS["nivel-3"] = LEVEL;
+  root.LEVELS["candelabrul"] = LEVEL;
   if (typeof module !== 'undefined' && module.exports) module.exports = LEVEL;
 })(typeof window !== 'undefined' ? window : globalThis);

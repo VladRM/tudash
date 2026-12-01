@@ -1,4 +1,4 @@
-// Nivelul 3 — transcrierea FIDELĂ a celor două desene (drawings/nivel_3_a.jpeg, drawings/nivel_3_b.jpeg;
+// Nivelul „candelabrul” — transcrierea FIDELĂ a celor două desene (drawings/candelabrul_a.jpeg, drawings/candelabrul_b.jpeg;
 // coordonate în pixeli din pozele originale 2048x1536).
 // Nu conține nicio modificare de jucabilitate — acelea sunt în mods.js (aplicate de tools/build_level.js).
 //
@@ -15,8 +15,8 @@
 //  - Finalul nivelului = marginea din dreapta a obiectului {kind:'portal', mode:'finish'} (golul porții finale).
 (function (root) {
   const images = [
-    { id: 'img1', src: 'drawings/nivel_3_a.jpeg', mode: 'cube', widthPx: 2048, heightPx: 1536, floorPy: 1478, xOffset: 10, pxPerBlockX: 44 / 1.5, pxPerBlockY: 44 },
-    { id: 'img2', src: 'drawings/nivel_3_b.jpeg', mode: 'ship', widthPx: 2048, heightPx: 1536, floorPy: 1445, xOffset: 80, pxPerBlockX: 44 / 1.5, pxPerBlockY: 44 },
+    { id: 'img1', src: 'drawings/candelabrul_a.jpeg', mode: 'cube', widthPx: 2048, heightPx: 1536, floorPy: 1478, xOffset: 10, pxPerBlockX: 44 / 1.5, pxPerBlockY: 44 },
+    { id: 'img2', src: 'drawings/candelabrul_b.jpeg', mode: 'ship', widthPx: 2048, heightPx: 1536, floorPy: 1445, xOffset: 80, pxPerBlockX: 44 / 1.5, pxPerBlockY: 44 },
   ];
 
   // kind:
@@ -142,8 +142,8 @@
     return { x: im.xOffset + px / im.pxPerBlockX, y: (im.floorPy - py) / im.pxPerBlockY };
   }
 
-  const T = { slug: 'nivel-3', images, objects, image, toBlocks };
+  const T = { slug: 'candelabrul', images, objects, image, toBlocks };
   root.TRANSCRIPTIONS = root.TRANSCRIPTIONS || {};
-  root.TRANSCRIPTIONS['nivel-3'] = T;
+  root.TRANSCRIPTIONS['candelabrul'] = T;
   if (typeof module !== 'undefined' && module.exports) module.exports = T;
 })(typeof window !== 'undefined' ? window : globalThis);

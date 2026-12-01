@@ -1,0 +1,16 @@
+# Verifică nivelurile (level.js / solution.js la zi, demo-ul termină fiecare nivel, registrul generat) — vezi tools/check.js.
+name: check
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      - run: node tools/check.js

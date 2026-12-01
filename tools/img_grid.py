@@ -8,7 +8,7 @@ Necesită Pillow (vezi docs/desen-in-nivel.md, „Unelte").
     python tools/img_grid.py POZA OUT.png X0 X1 Y0 Y1 [SCALA]
 
 Exemplu (treimea din stânga a benzii de jos):
-    python tools/img_grid.py drawings/nivel_3_a.jpeg /tmp/g1a.png 0 750 1150 1500 1.6
+    python tools/img_grid.py drawings/candelabrul_a.jpeg /tmp/g1a.png 0 750 1150 1500 1.6
 """
 import sys
 from PIL import Image, ImageDraw, ImageOps, ImageEnhance

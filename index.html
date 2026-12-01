@@ -271,14 +271,18 @@
 <!-- Scripturi simple (fără module), ca să meargă și direct din file:// -->
 <script src="engine/physics.js"></script>
 <script src="levels/index.js"></script>
-<!-- Nivelurile: câte o pereche level.js + solution.js pentru fiecare nivel din levels/index.js
-     (la un nivel nou, adaugă aici încă două rânduri). -->
-<script src="levels/nivel-1/level.js"></script>
-<script src="levels/nivel-1/solution.js"></script>
-<script src="levels/nivel-2/level.js"></script>
-<script src="levels/nivel-2/solution.js"></script>
-<script src="levels/nivel-3/level.js"></script>
-<script src="levels/nivel-3/solution.js"></script>
+<!-- Nivelurile publicate (order în levels/<slug>/mods.js): level.js + solution.js (+ theme.js), în ordinea din meniu.
+     Blocul e generat de tools/build_level.js / tools/solve.js; game/themes.js (după el) adaugă doar tema `default`. -->
+<!-- niveluri: generat de tools/levels.js — nu edita de mână -->
+<script src="levels/monstrul/level.js"></script>
+<script src="levels/monstrul/solution.js"></script>
+<script src="levels/monstrul/theme.js"></script>
+<script src="levels/scara/level.js"></script>
+<script src="levels/scara/solution.js"></script>
+<script src="levels/scara/theme.js"></script>
+<script src="levels/candelabrul/level.js"></script>
+<script src="levels/candelabrul/solution.js"></script>
+<!-- /niveluri -->
 <script src="game/themes.js"></script>
 <script src="game/audio.js"></script>
 <script src="game/render.js"></script>

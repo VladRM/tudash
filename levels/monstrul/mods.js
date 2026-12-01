@@ -1,7 +1,7 @@
-// Nivelul 1 — modificările de jucabilitate și opțiunile nivelului (folosit doar de unelte, în Node).
+// Nivelul „monstrul” — modificările de jucabilitate și opțiunile nivelului (folosit doar de unelte, în Node).
 //
-// tools/build_level.js nivel-1  citește transcription.js + acest fișier și scrie level.js.
-// tools/solve.js nivel-1        folosește SOLVER_ZONES pentru raportul pe zone al secțiunii navă.
+// tools/build_level.js monstrul  citește transcription.js + acest fișier și scrie level.js.
+// tools/solve.js monstrul        folosește SOLVER_ZONES pentru raportul pe zone al secțiunii navă.
 //
 // Fiecare modificare are `mod` (sau `remove`) = explicația în română: *ce* s-a schimbat și *de ce*.
 'use strict';
@@ -53,7 +53,8 @@ const SOLVER_ZONES = [
 ];
 
 module.exports = {
-  name: 'Nivelul 1',                        // numele afișat (la fel ca în levels/index.js)
+  order: 1,                                 // locul în meniul „Alege nivelul” (null = ciornă, nu apare în joc);
+                                            // numele afișat e automat: „Nivelul <locul>” (sau `title`, dacă e dat)
   speed: 10.386,                            // blocuri/secundă
   startX: 0,
   shipBounds: { floor: 0, ceiling: 26 },    // zona de zbor a navei: cât a desenat Tudor (26 de pătrățele)
