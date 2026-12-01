@@ -14,13 +14,15 @@ const fmt = (v, d) => (typeof v === 'number' && isFinite(v) ? String(Math.round(
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const isNum = (v) => typeof v === 'number' && isFinite(v);
 
-const KIND_NAME = { block: 'bloc', slab: 'platformă', spikes: 'țepi', orb: 'orb', pad: 'pad', portal: 'poartă', line: 'linie' };
+const KIND_NAME = { block: 'bloc', slab: 'platformă', spikes: 'țepi', orb: 'orb', pad: 'pad', portal: 'poartă', line: 'linie', wall: 'perete' };
 const SHEET_MODES = [['cube', 'cub'], ['ship', 'navă'], ['wave', 'val']];
 const PORTAL_MODES = [['ship', 'navă'], ['cube', 'cub'], ['wave', 'val'], ['finish', 'FINAL']];
 const DIRS = [['auto', 'Auto'], ['up', '↑'], ['down', '↓'], ['left', '←'], ['right', '→']];
 const FILLS = [['', 'implicit'], ['none', 'contur'], ['up', 'umple ↑'], ['down', 'umple ↓']];
+const STYLES = [['', 'normal'], ['chain', 'lanț']];          // aspectul unei linii (style)
+const SKINS = [['', 'normal'], ['snake', 'șarpe']];          // aspectul unui perete (skin)
 const FILL_LONG = { '': 'implicit (după înălțime)', none: 'doar contur', up: 'umple în sus', down: 'umple în jos' };
-const COL = { block: '#4d8dff', slab: '#35e07a', spikes: '#ff4a5a', orb: '#ff9d1f', pad: '#ff4fd8', portal: '#b06bff', line: '#2fe0e0' };
+const COL = { block: '#4d8dff', slab: '#35e07a', spikes: '#ff4a5a', orb: '#ff9d1f', pad: '#ff4fd8', portal: '#b06bff', line: '#2fe0e0', wall: '#c4cbe0' };
 const PREV = '#f6ff4a';           // previzualizarea (obiectele de joc convertite, desenate înapoi peste poză)
 const ORB_R = 18;                 // raza cu care desenăm un orb transcris (px din poză), ca img_overlay.py
 
@@ -33,6 +35,7 @@ const ICON = {
   pad: '<path d="M4 19h16" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><path d="M12 15V5M8 9l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
   portal: '<rect x="7" y="3" width="10" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M10 8v8M14 8v8" stroke="currentColor" stroke-width="1.5" opacity=".6"/>',
   line: '<path d="M3 17l5-8 5 5 8-9" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="3" cy="17" r="2" fill="currentColor"/><circle cx="8" cy="9" r="2" fill="currentColor"/><circle cx="13" cy="14" r="2" fill="currentColor"/><circle cx="21" cy="5" r="2" fill="currentColor"/>',
+  wall: '<path d="M4 18l2-11 8-3 6 7-3 9z" fill="currentColor" opacity=".35"/><path d="M4 18l2-11 8-3 6 7-3 9z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
   hand: '<path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
   del: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
   dup: '<rect x="8" y="8" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 15V5a1 1 0 0 1 1-1h9" fill="none" stroke="currentColor" stroke-width="2"/>',
@@ -46,6 +49,7 @@ const TOOLS = [
   { id: 'pad', key: 'd', num: '6', label: 'Pad', hint: 'Trage peste liniuța groasă de pe podea.' },
   { id: 'portal', key: 'g', num: '7', label: 'Poartă', hint: 'Trage un dreptunghi peste golul porții. Alege mai sus ce face: navă, cub, val sau FINAL.' },
   { id: 'line', key: 'l', num: '8', label: 'Linie', hint: 'Atinge punct cu punct de-a lungul liniei. Dublu-clic, Enter sau „Gata linia” ca s-o termini; Backspace șterge ultimul punct.' },
+  { id: 'wall', key: 'w', num: '', label: 'Perete', hint: 'Atinge colț cu colț de-a lungul conturului peretelui (poligon solid, muchiile pot fi oblice). Dublu-clic, Enter sau „Gata peretele” ca să-l închizi; Backspace șterge ultimul punct. Minim 3 puncte.' },
   { id: 'hand', key: 'h', num: '9', label: 'Mută', hint: 'Trage ca să muți poza. Rotița sau două degete = zoom.' },
 ];
 
@@ -70,11 +74,11 @@ const views = {};             // imgId -> { s, tx, ty, fitted }
 let cur = 0;                  // foaia curentă (index în doc.images)
 let selId = null;
 let tool = 'select';
-const toolOpts = { spikeDir: 'auto', portalMode: 'ship', lineFill: '' };
+const toolOpts = { spikeDir: 'auto', portalMode: 'ship', lineFill: '', lineStyle: '', wallSkin: '' };
 let calib = null;             // { step: 'floor' | 'grid', a?, guided }
 let calN = 5;                 // câte pătrățele între cele două linii la calibrare
 let calStretch = null;        // întinderea pe orizontală folosită la calibrare (null = din foaie / 1)
-let lineDraft = null;         // { points: [[x,y],...], hover: [x,y], lastT, lastP }
+let lineDraft = null;         // { kind: 'line' | 'wall', points: [[x,y],...], hover: [x,y], lastT, lastP }
 let drag = null;
 let spaceDown = false;
 let hoverPx = null;
@@ -285,7 +289,7 @@ const REQ = {
   spikesV: ['x1', 'x2', 'basePy', 'tipPy'], spikesH: ['y1', 'y2', 'basePx', 'tipPx'],
 };
 function objValid(o) {
-  if (o.kind === 'line') return Array.isArray(o.points) && o.points.length >= 2 && o.points.every((p) => Array.isArray(p) && isNum(p[0]) && isNum(p[1]));
+  if (o.kind === 'line' || o.kind === 'wall') return Array.isArray(o.points) && o.points.length >= (o.kind === 'wall' ? 3 : 2) && o.points.every((p) => Array.isArray(p) && isNum(p[0]) && isNum(p[1]));
   const req = o.kind === 'spikes' ? (isH(o) ? REQ.spikesH : REQ.spikesV) : REQ[o.kind];
   return !!req && req.every((k) => isNum(o[k]));
 }
@@ -467,7 +471,14 @@ function drawObj(o, im, v, hl) {
     }
     case 'line':
       ctx.lineJoin = 'round';
-      poly(o.points); ctx.stroke();
+      if (o.style === 'chain') ctx.setLineDash([2 / v.s, 6 / v.s]);
+      poly(o.points); ctx.stroke(); ctx.setLineDash([]);
+      if (hl) for (const p of o.points) { ctx.beginPath(); ctx.arc(p[0], p[1], 3 / v.s, 0, Math.PI * 2); ctx.fillStyle = c; ctx.fill(); }
+      break;
+    case 'wall':
+      ctx.lineJoin = 'round';
+      ctx.fillStyle = o.skin === 'snake' ? hexA('#5fd35f', hl ? 0.45 : 0.32) : hexA(c, hl ? 0.42 : 0.3);
+      poly(o.points, true); ctx.fill(); ctx.stroke();
       if (hl) for (const p of o.points) { ctx.beginPath(); ctx.arc(p[0], p[1], 3 / v.s, 0, Math.PI * 2); ctx.fillStyle = c; ctx.fill(); }
       break;
   }
@@ -502,8 +513,18 @@ function drawPreview(im, v) {
     } else if (g.type === 'pad') {
       const x = gx(g.x), y = gy(g.y + 0.25);
       ctx.fillRect(x, y, (g.w || 1) * im.pxPerBlockX, 0.25 * im.pxPerBlockY); ctx.strokeRect(x, y, (g.w || 1) * im.pxPerBlockX, 0.25 * im.pxPerBlockY);
-    } else if (g.type === 'deco') {
+    } else if (g.type === 'wall') {
+      ctx.fillStyle = hexA(g.skin === 'snake' ? '#5fd35f' : PREV, 0.22);
+      poly(g.points.map(([x, y]) => [gx(x), gy(y)]), true); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = hexA(PREV, 0.12);
+    } else if (g.type === 'deco' && g.points) {
+      if (g.style === 'chain') ctx.setLineDash([2 / v.s, 5 / v.s]);
       poly(g.points.map(([x, y]) => [gx(x), gy(y)])); ctx.stroke();
+      ctx.setLineDash([6 / v.s, 4 / v.s]);
+    } else if (g.type === 'deco' && g.snake === 'head') {
+      // capul șarpelui: doar un oval în jurul căsuței lui (x-1.5 .. x+len, y-h/2-2 .. y+h/2+3)
+      const len = g.len || 4, x0 = g.x - 1.5, x1 = g.x + len, y0 = g.y - g.h / 2 - 2, y1 = g.y + g.h / 2 + 3;
+      ctx.beginPath(); ctx.ellipse(gx((x0 + x1) / 2), gy((y0 + y1) / 2), (x1 - x0) / 2 * im.pxPerBlockX, (y1 - y0) / 2 * im.pxPerBlockY, 0, 0, Math.PI * 2); ctx.stroke();
     }
   }
   ctx.setLineDash([]);
@@ -539,7 +560,10 @@ function drawDraft(im, v) {
   }
   if (lineDraft && lineDraft.points.length) {
     const pts = lineDraft.points.concat(lineDraft.hover ? [lineDraft.hover] : []);
-    ctx.strokeStyle = COL.line; ctx.lineWidth = 2.5 / v.s; poly(pts); ctx.stroke();
+    const dk = lineDraft.kind || 'line';
+    ctx.strokeStyle = COL[dk]; ctx.lineWidth = 2.5 / v.s;
+    if (dk === 'wall' && pts.length >= 3) { ctx.fillStyle = hexA(COL.wall, 0.25); poly(pts, true); ctx.fill(); ctx.stroke(); }
+    else { poly(pts); ctx.stroke(); }
     for (const p of lineDraft.points) { ctx.beginPath(); ctx.arc(p[0], p[1], 4 / v.s, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); }
   }
   if (calib && hoverPx) {
@@ -584,7 +608,8 @@ function drawStrip() {
   let xmax = isNum(built.finishX) ? built.finishX : 0, ymax = 4;
   for (const im of doc.images) { const r = sheetRange(im); if (r) xmax = Math.max(xmax, r.x1); }
   for (const o of objs) {
-    if (o.type === 'deco') { for (const p of o.points) { xmax = Math.max(xmax, p[0]); ymax = Math.max(ymax, p[1]); } continue; }
+    if (o.points) { for (const p of o.points) { xmax = Math.max(xmax, p[0]); ymax = Math.max(ymax, p[1]); } continue; }
+    if (o.type === 'deco') { xmax = Math.max(xmax, o.x + (o.len || 4)); ymax = Math.max(ymax, o.y + (o.h || 0) / 2 + 3); continue; }
     xmax = Math.max(xmax, o.x + (o.w || 1)); ymax = Math.max(ymax, o.y + (o.h || 1));
   }
   if (doc.images.some((im) => im.mode === 'ship' || im.mode === 'wave')) ymax = Math.max(ymax, settings.ceiling);
@@ -606,9 +631,18 @@ function drawStrip() {
   sctx.fillStyle = '#05060f'; sctx.fillRect(0, Y0(0), sw, sh - Y0(0));
   sctx.strokeStyle = 'rgba(235,245,255,0.9)'; sctx.lineWidth = 1; sctx.beginPath(); sctx.moveTo(0, Y0(0)); sctx.lineTo(sw, Y0(0)); sctx.stroke();
   for (const o of objs) {
-    if (o.type === 'deco') {
+    if (o.type === 'deco' && o.points) {
       sctx.strokeStyle = 'rgba(200,220,255,0.45)'; sctx.beginPath();
-      o.points.forEach((p, i) => (i ? sctx.lineTo(X0(p[0]), Y0(p[1])) : sctx.moveTo(X0(p[0]), Y0(p[1])))); sctx.stroke();
+      if (o.style === 'chain') sctx.setLineDash([2, 3]);
+      o.points.forEach((p, i) => (i ? sctx.lineTo(X0(p[0]), Y0(p[1])) : sctx.moveTo(X0(p[0]), Y0(p[1])))); sctx.stroke(); sctx.setLineDash([]);
+    } else if (o.type === 'wall' && o.points) {
+      sctx.beginPath();
+      o.points.forEach((p, i) => (i ? sctx.lineTo(X0(p[0]), Y0(p[1])) : sctx.moveTo(X0(p[0]), Y0(p[1]))));
+      sctx.closePath(); sctx.fillStyle = o.skin === 'snake' ? '#1d4a22' : '#0d1030'; sctx.fill(); sctx.strokeStyle = o.skin === 'snake' ? '#5fd35f' : '#2fe0ff'; sctx.stroke();
+    } else if (o.type === 'deco' && o.snake === 'head') {
+      const len = o.len || 4;
+      sctx.strokeStyle = 'rgba(95,211,95,0.8)'; sctx.beginPath();
+      sctx.ellipse(X0(o.x + (len - 1.5) / 2), Y0(o.y + 0.5), (len + 1.5) / 2 * k, (o.h / 2 + 2.5) * k, 0, 0, Math.PI * 2); sctx.stroke();
     }
   }
   for (const o of objs) {
@@ -660,7 +694,7 @@ function bbox(o, im) {
       : { x1: Math.min(o.x1, o.x2), x2: Math.max(o.x1, o.x2), y1: Math.min(o.basePy, o.tipPy), y2: Math.max(o.basePy, o.tipPy) };
     case 'orb': return { x1: o.cx - ORB_R, x2: o.cx + ORB_R, y1: o.cy - ORB_R, y2: o.cy + ORB_R };
     case 'pad': { const f = floorOf(im); return { x1: Math.min(o.x1, o.x2), x2: Math.max(o.x1, o.x2), y1: f - 10, y2: f + 2 }; }
-    case 'line': {
+    case 'line': case 'wall': {
       const xs = o.points.map((p) => p[0]), ys = o.points.map((p) => p[1]);
       return { x1: Math.min(...xs), x2: Math.max(...xs), y1: Math.min(...ys), y2: Math.max(...ys) };
     }
@@ -682,7 +716,7 @@ function handlesOf(o, im) {
       ? [H(o.basePx, o.y1, 'basePx', 'y1'), H(o.basePx, o.y2, 'basePx', 'y2'), H(o.tipPx, (o.y1 + o.y2) / 2, 'tipPx', null)]
       : [H(o.x1, o.basePy, 'x1', 'basePy'), H(o.x2, o.basePy, 'x2', 'basePy'), H((o.x1 + o.x2) / 2, o.tipPy, null, 'tipPy')];
     case 'pad': { const f = floorOf(im); return [H(o.x1, f - 4, 'x1', null), H(o.x2, f - 4, 'x2', null)]; }
-    case 'line': return o.points.map((p, i) => ({ x: p[0], y: p[1], pi: i }));
+    case 'line': case 'wall': return o.points.map((p, i) => ({ x: p[0], y: p[1], pi: i }));
   }
   return [];
 }
@@ -700,6 +734,14 @@ function distSeg(p, a, b) {
   const t = l ? Math.max(0, Math.min(1, ((p.x - a[0]) * dx + (p.y - a[1]) * dy) / l)) : 0;
   return Math.hypot(p.x - (a[0] + t * dx), p.y - (a[1] + t * dy));
 }
+function inPoly(q, pts) {
+  let in_ = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const a = pts[i], b = pts[j];
+    if ((a[1] > q.y) !== (b[1] > q.y) && q.x < ((b[0] - a[0]) * (q.y - a[1])) / (b[1] - a[1]) + a[0]) in_ = !in_;
+  }
+  return in_;
+}
 function hitTest(q) {
   const im = curImg(), v = view(), tol = 8 / v.s;
   let best = null, ba = Infinity;
@@ -711,6 +753,12 @@ function hitTest(q) {
       for (let i = 1; i < o.points.length; i++) d = Math.min(d, distSeg(q, o.points[i - 1], o.points[i]));
       if (d > tol) continue;
       area = 1e7;   // liniile (tavan, dealuri) sunt lungi: obiectele de lângă ele au prioritate
+    } else if (o.kind === 'wall') {
+      let d = Infinity;
+      for (let i = 0; i < o.points.length; i++) d = Math.min(d, distSeg(q, o.points[i], o.points[(i + 1) % o.points.length]));
+      if (d > tol && !inPoly(q, o.points)) continue;
+      const b = bbox(o, im);
+      area = (b.x2 - b.x1 + 1) * (b.y2 - b.y1 + 1);
     } else {
       const b = bbox(o, im);
       if (q.x < b.x1 - tol || q.x > b.x2 + tol || q.y < b.y1 - tol || q.y > b.y2 + tol) continue;
@@ -820,7 +868,7 @@ cv.addEventListener('pointerdown', (e) => {
     }
     return;
   }
-  if (tool === 'line') { lineClick(qr, p); return; }
+  if (tool === 'line' || tool === 'wall') { lineClick(qr, p, tool); return; }
   drag = { type: 'create', kind: tool, a: qr, b: qr };
   requestDraw();
 });
@@ -932,26 +980,30 @@ function updateCursor(p, q) {
 }
 
 // ───────── linia ─────────
-function lineClick(qr, sp) {
+function lineClick(qr, sp, kind) {
   const now = Date.now();
   if (lineDraft && lineDraft.lastT && now - lineDraft.lastT < 380 && Math.hypot(sp.x - lineDraft.lastS.x, sp.y - lineDraft.lastS.y) < 8) {
     finishLine(); return;   // dublu-clic / dublă atingere
   }
-  if (!lineDraft) lineDraft = { points: [] };
+  if (!lineDraft) lineDraft = { kind: kind || 'line', points: [] };
   lineDraft.points.push([qr.x, qr.y]);
   lineDraft.lastT = now; lineDraft.lastS = sp;
   renderToolOpts(); requestDraw();
 }
 function finishLine() {
   if (!lineDraft) return;
-  const pts = lineDraft.points;
+  const pts = lineDraft.points, kind = lineDraft.kind || 'line';
   lineDraft = null;
-  if (pts.length >= 2) {
-    const o = { id: X.nextId(doc.objects, cur + 1, 'line'), img: curImg().id, kind: 'line' };
-    if (toolOpts.lineFill) o.fill = toolOpts.lineFill;
+  if (pts.length >= (kind === 'wall' ? 3 : 2)) {
+    const o = { id: X.nextId(doc.objects, cur + 1, kind), img: curImg().id, kind };
+    if (kind === 'wall') { if (toolOpts.wallSkin) o.skin = toolOpts.wallSkin; }
+    else {
+      if (toolOpts.lineFill) o.fill = toolOpts.lineFill;
+      if (toolOpts.lineStyle) o.style = toolOpts.lineStyle;
+    }
     o.points = pts;
     addObj(o);
-  } else toast('O linie are nevoie de cel puțin două puncte.');
+  } else toast(kind === 'wall' ? 'Un perete are nevoie de cel puțin trei puncte.' : 'O linie are nevoie de cel puțin două puncte.');
   renderToolOpts(); requestDraw();
 }
 
@@ -1068,7 +1120,7 @@ function saveSettings() { if (doc) store.set(SETTINGS_PREFIX + doc.slug, JSON.st
 function svg(name) { return `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`; }
 function buildTools() {
   const el = $('tools');
-  el.innerHTML = TOOLS.map((t) => `<button class="tool" data-tool="${t.id}" title="${esc(t.label)} (${t.key.toUpperCase()} sau ${t.num})">${svg(t.id)}<span>${esc(t.label)}</span><span class="k">${t.num}</span></button>`).join('') +
+  el.innerHTML = TOOLS.map((t) => `<button class="tool" data-tool="${t.id}" title="${esc(t.label)} (${t.key.toUpperCase()}${t.num ? ' sau ' + t.num : ''})">${svg(t.id)}<span>${esc(t.label)}</span><span class="k">${t.num}</span></button>`).join('') +
     '<div class="tools-sep"></div>' +
     `<button class="tool" id="dupBtn" title="Dublează obiectul ales (Ctrl/Cmd+D)">${svg('dup')}<span>Dublează</span></button>` +
     `<button class="tool danger" id="delBtn" title="Șterge obiectul ales (Delete)">${svg('del')}<span>Șterge</span></button>`;
@@ -1081,7 +1133,7 @@ function buildTools() {
   };
 }
 function setTool(t) {
-  if (lineDraft && t !== 'line') finishLine();
+  if (lineDraft && t !== lineDraft.kind) finishLine();
   if (calib) calib = null;
   tool = t;
   for (const b of document.querySelectorAll('#tools [data-tool]')) b.classList.toggle('on', b.dataset.tool === t);
@@ -1112,12 +1164,17 @@ function renderToolOpts() {
     return;
   }
   const t = TOOLS.find((x) => x.id === tool);
-  if (!['spikes', 'portal', 'line'].includes(tool)) h += `<span class="lbl">Unealta:</span> <b>${esc(t ? t.label : '')}</b>`;
+  if (!['spikes', 'portal', 'line', 'wall'].includes(tool)) h += `<span class="lbl">Unealta:</span> <b>${esc(t ? t.label : '')}</b>`;
   if (tool === 'spikes') h += `<span class="lbl">Direcție:</span>${seg('spikeDir', DIRS, toolOpts.spikeDir)}`;
   if (tool === 'portal') h += `<span class="lbl">Poarta spre:</span>${seg('portalMode', PORTAL_MODES, toolOpts.portalMode)}`;
   if (tool === 'line') {
     h += `<span class="lbl">Umplere:</span>${seg('lineFill', FILLS, toolOpts.lineFill)}`;
+    h += ` <span class="lbl">Stil:</span>${seg('lineStyle', STYLES, toolOpts.lineStyle)}`;
     if (lineDraft) h += ` <button class="small primary" id="lineDone">Gata linia (${lineDraft.points.length})</button> <button class="small" id="lineCancel">Renunță</button>`;
+  }
+  if (tool === 'wall') {
+    h += `<span class="lbl">Aspect:</span>${seg('wallSkin', SKINS, toolOpts.wallSkin)}`;
+    if (lineDraft) h += ` <button class="small primary" id="lineDone">Gata peretele (${lineDraft.points.length})</button> <button class="small" id="lineCancel">Renunță</button>`;
   }
   el.innerHTML = h;
   const ld = $('lineDone'); if (ld) ld.onclick = finishLine;
@@ -1153,6 +1210,8 @@ $('toolopts').addEventListener('click', (e) => {
   if (o && b.dataset.opt === 'portalMode' && o.kind === 'portal') { pushUndo(); setPortalMode(o, b.dataset.v); changed(); }
   if (o && b.dataset.opt === 'spikeDir' && o.kind === 'spikes' && b.dataset.v !== 'auto') { pushUndo(); setSpikeDir(o, b.dataset.v); changed(); }
   if (o && b.dataset.opt === 'lineFill' && o.kind === 'line') { pushUndo(); if (b.dataset.v) o.fill = b.dataset.v; else delete o.fill; changed(); }
+  if (o && b.dataset.opt === 'lineStyle' && o.kind === 'line') { pushUndo(); if (b.dataset.v) o.style = b.dataset.v; else delete o.style; changed(); }
+  if (o && b.dataset.opt === 'wallSkin' && o.kind === 'wall') { pushUndo(); if (b.dataset.v) o.skin = b.dataset.v; else delete o.skin; changed(); }
   renderToolOpts();
 });
 
@@ -1369,7 +1428,10 @@ function renderObjPanel() {
   const sig = [o.id, o.kind, o.dir, o.mode, flds.join()].join('|');
   const extra = o.kind === 'spikes' ? `<div class="fld"><label>Direcția</label><select data-k="dir">${DIRS.slice(1).map(([v, l]) => `<option value="${v}">${l} ${{ up: 'în sus', down: 'în jos', left: 'spre stânga', right: 'spre dreapta' }[v]}</option>`).join('')}</select></div>`
     : o.kind === 'portal' ? `<div class="fld"><label>Ce face</label><select data-k="mode">${PORTAL_MODES.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>`
+      : o.kind === 'wall' ? `<div class="fld"><label>Aspect</label><select data-k="skin">${SKINS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>
+        <div class="fld" style="grid-template-columns:1fr"><label>Punctele [[x,y],…] (cel puțin 3)</label><textarea data-k="points" rows="3" spellcheck="false"></textarea></div>`
       : o.kind === 'line' ? `<div class="fld"><label>Umplere</label><select data-k="fill">${FILLS.map(([v]) => `<option value="${v}">${FILL_LONG[v]}</option>`).join('')}</select></div>
+        <div class="fld"><label>Stil</label><select data-k="style">${STYLES.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>
         <div class="fld" style="grid-template-columns:1fr"><label>Punctele [[x,y],…]</label><textarea data-k="points" rows="3" spellcheck="false"></textarea></div>` : '';
   patch(el, sig, `
     <h3>Obiectul ales <span class="badge gray">${esc(KIND_NAME[o.kind] || o.kind)}</span></h3>
@@ -1380,7 +1442,7 @@ function renderObjPanel() {
     <div class="row"><button class="small" data-act="dup">Dublează</button><button class="small danger" data-act="del">Șterge</button></div>
     <div class="conv" id="convOut"></div>
   `);
-  setVals(el, (k) => (k === 'points' ? JSON.stringify(o.points) : k === 'fill' ? (o.fill || '') : o[k]));
+  setVals(el, (k) => (k === 'points' ? JSON.stringify(o.points) : k === 'fill' ? (o.fill || '') : k === 'style' ? (o.style || '') : k === 'skin' ? (o.skin || '') : o[k]));
   // ce iese în joc din obiect
   const outs = built.objects.filter((g) => g.src === o.id);
   const rem = built.removed.filter((r) => r.src === o.id);
@@ -1389,7 +1451,7 @@ function renderObjPanel() {
   if (!isCal(im)) lines.push('(foaia nu e calibrată)');
   else if (o.kind === 'portal' && o.mode === 'finish') lines.push(`finalul nivelului: x = ${built.finishX}`);
   for (const g of outs.slice(0, 6)) {
-    lines.push('→ ' + g.type + (g.dir ? ' ' + g.dir : '') + (g.small ? ' mic' : '') + (g.type === 'deco' ? ` (${g.points.length} puncte)` : ` x ${g.x} y ${g.y}` + (g.w != null ? ` w ${g.w}` : '') + (g.h != null ? ` h ${g.h}` : '')));
+    lines.push('→ ' + g.type + (g.dir ? ' ' + g.dir : '') + (g.small ? ' mic' : '') + (g.points ? ` (${g.points.length} puncte)` : g.type === 'deco' ? ` ${g.snake || ''} x ${g.x} y ${g.y}` : ` x ${g.x} y ${g.y}` + (g.w != null ? ` w ${g.w}` : '') + (g.h != null ? ` h ${g.h}` : '')));
   }
   if (outs.length > 6) lines.push(`… încă ${outs.length - 6}`);
   for (const r of rem) lines.push('✕ ' + (r.id || r.src) + ': ' + r.reason);
@@ -1408,10 +1470,12 @@ $('secObj').addEventListener('change', (e) => {
   if (k === 'dir') { pushUndo(); setSpikeDir(o, raw); changed(); return; }
   if (k === 'mode') { pushUndo(); setPortalMode(o, raw); changed(); return; }
   if (k === 'fill') { pushUndo(); if (raw) o.fill = raw; else delete o.fill; changed(); return; }
+  if (k === 'style') { pushUndo(); if (raw) o.style = raw; else delete o.style; changed(); return; }
+  if (k === 'skin') { pushUndo(); if (raw) o.skin = raw; else delete o.skin; changed(); return; }
   if (k === 'points') {
     let pts;
     try { pts = JSON.parse(raw); } catch (err) { pts = null; }
-    if (!Array.isArray(pts) || pts.length < 2 || !pts.every((p) => Array.isArray(p) && p.length === 2 && isNum(p[0]) && isNum(p[1]))) { e.target.classList.add('bad'); toast('Punctele trebuie scrise ca [[x,y],[x,y],…] (cel puțin două).'); return; }
+    if (!Array.isArray(pts) || pts.length < (o.kind === 'wall' ? 3 : 2) || !pts.every((p) => Array.isArray(p) && p.length === 2 && isNum(p[0]) && isNum(p[1]))) { e.target.classList.add('bad'); toast('Punctele trebuie scrise ca [[x,y],[x,y],…] (cel puțin ' + (o.kind === 'wall' ? 'trei' : 'două') + ').'); return; }
     pushUndo(); o.points = pts; changed(); return;
   }
   const v = parseFloat(raw.replace(',', '.'));
@@ -1621,7 +1685,7 @@ $('downloadBtn').onclick = () => {
 // ═════════════════════ tastatura ═════════════════════
 const HELP = [
   ['V / 1', 'Alege, mută, schimbă mărimea'], ['B / 2', 'Bloc'], ['P / 3', 'Platformă subțire'], ['T / 4', 'Țepi'], ['O / 5', 'Orb'],
-  ['D / 6', 'Pad'], ['G / 7', 'Poartă (navă / cub / val / FINAL)'], ['L / 8', 'Linie (Enter sau dublu-clic = gata)'], ['H / 9', 'Mută poza'],
+  ['D / 6', 'Pad'], ['G / 7', 'Poartă (navă / cub / val / FINAL)'], ['L / 8', 'Linie (Enter sau dublu-clic = gata)'], ['W', 'Perete poligonal (Enter sau dublu-clic = gata)'], ['H / 9', 'Mută poza'],
   ['Spațiu + trage, rotița apăsată, clic dreapta', 'Mută poza'], ['Rotița, + / −, două degete', 'Zoom'], ['0', 'Toată poza'],
   ['Delete / Backspace', 'Șterge obiectul ales'], ['Ctrl/Cmd + D', 'Dublează'], ['Ctrl/Cmd + Z', 'Anulează'], ['Shift + Ctrl/Cmd + Z, Ctrl + Y', 'Refă'],
   ['Săgeți (Shift = ×10)', 'Mută obiectul ales cu 1 px'], ['[ / ]', 'Foaia anterioară / următoare'], ['R', 'Grila'], ['N', 'Obiectele de joc (convertite)'],

@@ -9,6 +9,7 @@
 //   s = GDPhysics.step(sim, s, inputDown);     // un pas de 1/240 s; NU modifică starea primită
 //   GDPhysics.CONST                            // constantele
 //   GDPhysics.hitbox(s) / innerHitbox(s)       // dreptunghiurile jucătorului (pentru desenare / debug)
+//   GDPhysics.prepWall(o) / wallHit(rect, w)   // pereții poligonali (type 'wall'): pregătire + test de suprapunere
 //
 // Coordonate: unitate = 1 bloc, y în SUS, podeaua y = 0. (x, y) al jucătorului = colțul stânga-jos
 // al celulei lui de 1×1. Cub: hitbox exterior = celula. Navă: hitbox exterior 0.9×0.6, centrat
@@ -51,6 +52,9 @@
     SHIP_VMAX_DOWN: 9.5,
     // val (wave): urcă / coboară în diagonală la 45° (|vy| = SPEED), fără accelerație
     WAVE_SIZE: 0.4,         // hitbox-ul 0.4×0.4, centrat în celula 1×1 (x+0.3..x+0.7, y+0.3..y+0.7)
+    // pereți poligonali (type 'wall'): atingerea la mai puțin de WALL_EPS (din interior) nu contează —
+    // doar suprapunerea reală omoară, ca la dreptunghiuri (unde atingerea muchie la muchie nu omoară)
+    WALL_EPS: 1e-6,
   };
   const WAVE_OFF = (1 - CONST.WAVE_SIZE) / 2;   // 0.3: marginea hitbox-ului valului în celulă
 
@@ -97,11 +101,74 @@
     return a[0] < b[1] && a[1] > b[0] && a[2] < b[3] && a[3] > b[2];
   }
 
+  // ───────────── pereți poligonali (type 'wall') ─────────────
+  // Un perete = poligon simplu închis (puncte [[x,y],...], orice sens, ultimul punct nu se repetă), cu muchii
+  // oricât de oblice. E mortal la ORICE suprapunere cu hitbox-ul exterior al jucătorului, în toate modurile
+  // (ca un țep mare): pe el nu se aterizează și nu se alunecă.
+  // prepWall(o) -> { id, xs, ys, n, box: [x0, x1, y0, y1] } (coordonatele ca Float64Array, pentru viteză)
+  function prepWall(o) {
+    const pts = o.points || [];
+    const n = pts.length;
+    const xs = new Float64Array(n), ys = new Float64Array(n);
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let i = 0; i < n; i++) {
+      const x = +pts[i][0], y = +pts[i][1];
+      xs[i] = x; ys[i] = y;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    return { id: o.id, xs, ys, n, box: [x0, x1, y0, y1] };
+  }
+  // punctul (px, py) e în interiorul poligonului? (regula par-impar, deterministă)
+  function insidePoly(w, px, py) {
+    const xs = w.xs, ys = w.ys, n = w.n;
+    let inside = false;
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const yi = ys[i], yj = ys[j];
+      if ((yi > py) !== (yj > py) && px < xs[j] + (py - yj) * (xs[i] - xs[j]) / (yi - yj)) inside = !inside;
+    }
+    return inside;
+  }
+  // Suprapunere exactă dreptunghi [x0,x1,y0,y1] – poligon: (după filtrul pe dreptunghiul englobant) dreptunghiul
+  // micșorat cu WALL_EPS pe fiecare latură e atins de vreo muchie (decupare Liang–Barsky), sau e cu totul în
+  // interiorul poligonului. Atingerea fără suprapunere (ex. valul care merge la 45° lipit de un perete la 45°)
+  // nu omoară, oricât de lung ar fi drumul.
+  function wallHit(r, w) {
+    const b = w.box;
+    if (r[0] >= b[1] || r[1] <= b[0] || r[2] >= b[3] || r[3] <= b[2]) return false;
+    const E = CONST.WALL_EPS;
+    const x0 = r[0] + E, x1 = r[1] - E, y0 = r[2] + E, y1 = r[3] - E;
+    const xs = w.xs, ys = w.ys, n = w.n;
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const ax = xs[j], ay = ys[j], bx = xs[i], by = ys[i];
+      if ((ax < x0 && bx < x0) || (ax > x1 && bx > x1) || (ay < y0 && by < y0) || (ay > y1 && by > y1)) continue;
+      // Liang–Barsky: partea muchiei din dreptunghi, t ∈ [t0, t1] ⊂ [0, 1] (nevidă => atinge)
+      const dx = bx - ax, dy = by - ay;
+      let t0 = 0, t1 = 1;
+      if (dx === 0) { if (ax < x0 || ax > x1) continue; }
+      else {
+        let ta = (x0 - ax) / dx, tb = (x1 - ax) / dx;
+        if (ta > tb) { const t = ta; ta = tb; tb = t; }
+        if (ta > t0) t0 = ta; if (tb < t1) t1 = tb;
+        if (t0 > t1) continue;
+      }
+      if (dy === 0) { if (ay < y0 || ay > y1) continue; }
+      else {
+        let ta = (y0 - ay) / dy, tb = (y1 - ay) / dy;
+        if (ta > tb) { const t = ta; ta = tb; tb = t; }
+        if (ta > t0) t0 = ta; if (tb < t1) t1 = tb;
+        if (t0 > t1) continue;
+      }
+      return true;
+    }
+    // nicio muchie nu atinge dreptunghiul: e fie în întregime înăuntru, fie în afară
+    return insidePoly(w, (x0 + x1) / 2, (y0 + y1) / 2);
+  }
+
   // ───────────── pregătirea nivelului ─────────────
   // Indexul spațial: near[k] = toate obiectele care ating fâșia x ∈ [k, k+2]. Jucătorul are lățimea
   // ≤ 1, deci la x în [k, k+1) e suficient să ne uităm în near[k] (fără duplicate).
   function create(level) {
-    const solids = [], spikes = [], orbs = [], pads = [], portals = [];
+    const solids = [], spikes = [], orbs = [], pads = [], portals = [], walls = [];
     let nAct = 0;
     for (const o of level.objects) {
       if (o.type === 'block') solids.push({ id: o.id, box: [o.x, o.x + o.w, o.y, o.y + o.h] });
@@ -113,17 +180,19 @@
         pads.push({ id: o.id, bit: 1 << nAct++, box: [o.x, o.x + (o.w || 1), o.y, o.y + CONST.PAD_H] });
       } else if (o.type === 'portal') {
         portals.push({ id: o.id, mode: o.mode, box: [o.x, o.x + o.w, o.y, o.y + o.h] });
+      } else if (o.type === 'wall' && o.points && o.points.length >= 3) {
+        walls.push(prepWall(o));
       }
     }
     if (nAct > 31) throw new Error('GDPhysics: maxim 31 orburi + pad-uri (mască pe 32 de biți)');
 
-    const all = [].concat(solids, spikes, orbs, pads, portals);
+    const all = [].concat(solids, spikes, orbs, pads, portals, walls);
     let minX = Infinity, maxX = -Infinity;
     for (const o of all) { minX = Math.min(minX, o.box[0]); maxX = Math.max(maxX, o.box[1]); }
     if (!all.length) { minX = 0; maxX = 1; }
     const base = Math.floor(minX) - 2;
     const n = Math.ceil(maxX) - base + 3;
-    const empty = { solids: [], spikes: [], orbs: [], pads: [], portals: [] };
+    const empty = { solids: [], spikes: [], orbs: [], pads: [], portals: [], walls: [] };
     const near = new Array(n);
     for (let k = 0; k < n; k++) near[k] = null;
     const add = (kind, o) => {
@@ -132,7 +201,7 @@
       for (let k = k0; k <= k1; k++) {
         const x0 = k + base;
         if (o.box[1] <= x0 || o.box[0] >= x0 + 2) continue;
-        if (!near[k]) near[k] = { solids: [], spikes: [], orbs: [], pads: [], portals: [] };
+        if (!near[k]) near[k] = { solids: [], spikes: [], orbs: [], pads: [], portals: [], walls: [] };
         near[k][kind].push(o);
       }
     };
@@ -141,6 +210,7 @@
     orbs.forEach((o) => add('orbs', o));
     pads.forEach((o) => add('pads', o));
     portals.forEach((o) => add('portals', o));
+    walls.forEach((o) => add('walls', o));
 
     return {
       level,
@@ -148,7 +218,7 @@
       finishX: level.finishX,
       shipFloor: level.shipBounds ? level.shipBounds.floor : 0,
       shipCeiling: level.shipBounds ? level.shipBounds.ceiling : 10,
-      solids, spikes, orbs, pads, portals,
+      solids, spikes, orbs, pads, portals, walls,
       near(x) {
         const k = Math.floor(x) - base;
         return (k >= 0 && k < n && near[k]) || empty;
@@ -185,6 +255,10 @@
     const hb = hitbox(n);
     for (const o of near.spikes) {
       if (overlap(hb, o.box)) { n.dead = true; n.ev = 'dead'; return n; }
+    }
+    // pereți poligonali: moarte la orice suprapunere cu hitbox-ul exterior (în orice mod)
+    for (const o of near.walls) {
+      if (wallHit(hb, o)) { n.dead = true; n.ev = 'dead'; return n; }
     }
     // portaluri
     for (const o of near.portals) {
@@ -297,7 +371,7 @@
     }
   }
 
-  const GDPhysics = { CONST, create, initialState, step, hitbox, innerHitbox, spikeHitbox, overlap };
+  const GDPhysics = { CONST, create, initialState, step, hitbox, innerHitbox, spikeHitbox, overlap, prepWall, wallHit, insidePoly };
   root.GDPhysics = GDPhysics;
   if (typeof module !== 'undefined' && module.exports) module.exports = GDPhysics;
 })(typeof window !== 'undefined' ? window : globalThis);

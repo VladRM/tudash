@@ -52,6 +52,18 @@
     BLOCK_GRID_ALPHA: 0.20,
     // țepi
     SPIKE_FILL: '#04050b', SPIKE_LINE: '#f4f7ff', SPIKE_LINE_W: 0.055,
+    // șarpele (pereți cu skin 'snake', decor snake: 'head' / 'tail'); țepii din gura lui se desenează ca dinți
+    SNAKE_BODY: '#3f9d43',   // solzii (culoarea de bază a corpului)
+    SNAKE_SCALE: '#16461c',  // conturul solzilor și petele de pe spate
+    SNAKE_BELLY: '#f3d98b',  // burta: fâșia de pe partea dinspre culoar (și marginea luminoasă = „aici mori”)
+    SNAKE_OUTLINE: '#08190b',
+    SNAKE_EYE: '#ffd23a',    // irisul (pupila e o fantă neagră)
+    SNAKE_MOUTH: '#ff6f8e',  // interiorul gurii (gingiile) și umbra din interiorul corpului
+    SNAKE_FANG: '#fffbea',   // dinții (țepii din gură)
+    SCALE_STEP: 0.5,         // mărimea solzilor (blocuri)
+    // lanțuri (decor cu style 'chain')
+    CHAIN_LINK: 0.42,        // lungimea unei zale (blocuri)
+    CHAIN_COLOR: null,       // culoarea zalelor; null = derivată din nuanța fundalului (teme: chain)
     // orb / pad
     ORB_COLOR: '#ffe14a', PAD_COLOR: '#ffd23a',
     // portal
@@ -84,6 +96,12 @@
     x = x ^ (x >>> 16);
     return (x >>> 0) / 4294967296;
   }
+  // amestec de două culori '#rrggbb' (t = 0 → a, 1 → b), ca 'rgb(...)' / 'rgba(...)'
+  function mix(a, b, t, al) {
+    const p = parseInt(a.slice(1), 16), q = parseInt(b.slice(1), 16);
+    const c = (sh) => Math.round(((p >> sh) & 255) * (1 - t) + ((q >> sh) & 255) * t);
+    return al == null ? `rgb(${c(16)},${c(8)},${c(0)})` : `rgba(${c(16)},${c(8)},${c(0)},${al})`;
+  }
   function roundRect(ctx, x, y, w, h, r) {
     r = Math.min(r, w / 2, h / 2);
     ctx.beginPath();
@@ -95,11 +113,77 @@
     ctx.closePath();
   }
 
+  // ═══════════════════ Șarpele: pregătirea pereților (o singură dată pe nivel) ═══════════════════
+  // Pentru fiecare perete cu skin 'snake': muchiile „burții” (cele dinspre culoar: o rază dusă din mijlocul
+  // muchiei, spre exterior, întâlnește alt perete-șarpe înainte de podea / tavan / 7 blocuri) grupate în lanțuri
+  // de muchii consecutive, normala spre exterior a fiecărei muchii și petele de pe spate (romburi de-a lungul
+  // muchiilor exterioare, în interiorul poligonului).
+  function prepSnakes(walls, level) {
+    const P = root.GDPhysics;
+    const info = new Map();
+    const preps = walls.map((o) => P.prepWall(o));
+    const floor = level.shipBounds ? level.shipBounds.floor : 0, ceil = level.shipBounds ? level.shipBounds.ceiling : 10;
+    walls.forEach((o, wi) => {
+      const pts = o.points, n = pts.length, me = preps[wi];
+      let area = 0;
+      for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n]; area += a[0] * b[1] - b[0] * a[1]; }
+      const ccw = area > 0;   // formula lui Gauss, y în sus: arie pozitivă = sens trigonometric (interiorul e la stânga)
+      const edges = [];
+      for (let i = 0; i < n; i++) {
+        const a = pts[i], b = pts[(i + 1) % n];
+        const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1;
+        const nx = (ccw ? dy : -dy) / L, ny = (ccw ? -dx : dx) / L;   // normala spre exterior
+        // raze din mai multe puncte ale muchiei (într-un zig-zag, raza din mijloc poate trece paralel cu piciorul următor)
+        let belly = false;
+        for (let f = 0.1; f < 0.95 && !belly; f += 0.2) {
+          const mx = a[0] + dx * f + nx * 0.05, my = a[1] + dy * f + ny * 0.05;
+          for (let t = 0.2; t <= 7 && !belly; t += 0.2) {
+            const px = mx + nx * t, py = my + ny * t;
+            if (py < floor - 0.01 || py > ceil + 0.01) break;
+            if (P.insidePoly(me, px, py)) break;
+            for (let k = 0; k < preps.length; k++) if (k !== wi && P.insidePoly(preps[k], px, py)) { belly = true; break; }
+          }
+        }
+        edges.push({ a, b, ux: dx / L, uy: dy / L, nx, ny, L, belly });
+      }
+      // lanțurile de muchii-burtă consecutive (ciclic)
+      const chains = [];
+      const start = edges.findIndex((e) => !e.belly);
+      if (start < 0) chains.push(pts.concat([pts[0]]));
+      else {
+        let cur = null;
+        for (let k = 1; k <= n; k++) {
+          const i = (start + k) % n, e = edges[i];
+          if (e.belly) { if (!cur) { cur = [e.a]; chains.push(cur); } cur.push(e.b); } else cur = null;
+        }
+      }
+      // petele de pe spate: romburi la ~1.3 blocuri, la 0.55 în interior față de muchiile exterioare
+      const marks = [];
+      for (const e of edges) {
+        if (e.belly || e.L < 1) continue;
+        const onEdge = (y) => Math.abs(y - floor) < 0.02 || Math.abs(y - ceil) < 0.02;
+        if (onEdge(e.a[1]) && onEdge(e.b[1])) continue;   // latura lipită de podea / tavan nu e spate
+        const k = Math.max(1, Math.round(e.L / 1.3));
+        for (let i = 0; i < k; i++) {
+          const t = (i + 0.5) / k * e.L;
+          const cx = e.a[0] + e.ux * t - e.nx * 0.55, cy = e.a[1] + e.uy * t - e.ny * 0.55;
+          const ok = [[0.36, 0], [-0.36, 0], [0, 0.42], [0, -0.42]].every(([u, v]) => P.insidePoly(me, cx + e.ux * u - e.nx * v, cy + e.uy * u - e.ny * v));
+          if (ok) marks.push({ cx, cy, ux: e.ux, uy: e.uy });
+        }
+      }
+      const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+      info.set(o, { edges, chains, marks, box: [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)] });
+    });
+    return info;
+  }
+
   // tema nivelului (game/themes.js): culorile ei suprascriu constantele V doar pentru acest renderer
   const THEME_KEYS = {
     hueCube: 'HUE_CUBE', hueShip: 'HUE_SHIP', bgSat: 'BG_SAT', groundLine: 'GROUND_LINE',
     blockFillTop: 'BLOCK_FILL_TOP', blockFillBottom: 'BLOCK_FILL_BOTTOM', blockLine: 'BLOCK_LINE',
     orb: 'ORB_COLOR', pad: 'PAD_COLOR', portalA: 'PORTAL_A', portalB: 'PORTAL_B', portalWave: 'PORTAL_WAVE',
+    snakeBody: 'SNAKE_BODY', snakeScale: 'SNAKE_SCALE', snakeBelly: 'SNAKE_BELLY', snakeOutline: 'SNAKE_OUTLINE',
+    snakeEye: 'SNAKE_EYE', snakeMouth: 'SNAKE_MOUTH', snakeFang: 'SNAKE_FANG', chain: 'CHAIN_COLOR',
   };
   function themedV(slug) {
     const T = root.TUDASH_THEMES || {};
@@ -115,11 +199,26 @@
     const P = root.GDPhysics;
 
     // obiectele, grupate pe tip și sortate după x (pentru decupare rapidă la ecran)
-    const byType = { block: [], spike: [], orb: [], pad: [], portal: [], deco: [] };
+    const byType = { block: [], spike: [], orb: [], pad: [], portal: [], deco: [], wall: [] };
     for (const o of level.objects) if (byType[o.type]) byType[o.type].push(o);
     for (const k in byType) byType[k].sort((a, b) => (a.x || 0) - (b.x || 0));
-    const minXOf = (o) => (o.points ? Math.min.apply(null, o.points.map((p) => p[0])) : o.x - 1);
-    const maxXOf = (o) => (o.points ? Math.max.apply(null, o.points.map((p) => p[0])) : o.x + (o.w || 1) + 1);
+    // capul șarpelui (decor fără puncte): se întinde de la bot (x) până după fălci (x + len)
+    const headLen = (o) => (o.len != null ? o.len : 4);
+    const minXOf = (o) => (o.snake === 'head' ? o.x - 2 : o.points ? Math.min.apply(null, o.points.map((p) => p[0])) - (o.w || 0) : o.x - 1);
+    const maxXOf = (o) => (o.snake === 'head' ? o.x + headLen(o) + 2.5 : o.points ? Math.max.apply(null, o.points.map((p) => p[0])) + (o.w || 0) : o.x + (o.w || 1) + 1);
+    const snakeHeads = byType.deco.filter((o) => o.snake === 'head');
+    const snakeTails = byType.deco.filter((o) => o.snake === 'tail' && o.points && o.points.length >= 2);
+    const chains = byType.deco.filter((o) => !o.snake && o.style === 'chain' && o.points);
+    const plainDeco = byType.deco.filter((o) => !o.snake && !o.style && o.points);
+    const snakeInfo = prepSnakes(byType.wall.filter((o) => o.skin === 'snake' && o.points && o.points.length >= 3), level);
+    // țepii din gura unui cap de șarpe = dinți (desenați ca colți; hitbox-ul rămâne al țepului)
+    const fangs = new Set();
+    for (const o of byType.spike) {
+      for (const hd of snakeHeads) {
+        const cx = o.x + 0.5, cy = o.y + 0.5;
+        if (cx >= hd.x - 0.5 && cx <= hd.x + headLen(hd) + 0.5 && Math.abs(cy - hd.y) <= hd.h / 2 + 0.6) fangs.add(o);
+      }
+    }
     // biții „folosit" pentru orburi / pad-uri (din indexul simulatorului)
     const bitOf = {};
     for (const o of sim.orbs) bitOf[o.id] = o.bit;
@@ -399,7 +498,8 @@
 
     // decor cu umplere (tavan / dealuri): sub tot restul
     function drawDeco(h) {
-      for (const o of visible(byType.deco, 4)) {
+      drawChains(h);
+      for (const o of visible(plainDeco, 4)) {
         if (o.fill === 'none') continue;
         const pts = o.points;
         const avgY = pts.reduce((s, p) => s + p[1], 0) / pts.length;
@@ -422,7 +522,7 @@
 
     // decor doar contur (fill: 'none' — lanțuri, fețe, tufișuri, grila castelului): desenat peste blocuri
     function drawDecoOutlines(h) {
-      const list = visible(byType.deco, 4).filter((o) => o.fill === 'none');
+      const list = visible(plainDeco, 4).filter((o) => o.fill === 'none');
       if (!list.length) return;
       ctx.save();
       ctx.lineJoin = 'round'; ctx.lineCap = 'round';
@@ -477,6 +577,265 @@
       ctx.restore();
     }
 
+    // ─────────── lanțuri (decor style 'chain'): zale ovale alternând cu zale văzute din profil ───────────
+    function drawChains(h) {
+      const list = visible(chains, 3);
+      if (!list.length) return;
+      const col = V.CHAIN_COLOR || `hsl(${h + 30},22%,74%)`;
+      const LK = V.CHAIN_LINK;
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (const o of list) {
+        // zalele, la pas fix de-a lungul poliliniei (continuu peste colțuri)
+        const links = [];
+        let carry = 0, idx = 0;
+        for (let i = 1; i < o.points.length; i++) {
+          const [ax, ay] = o.points[i - 1], [bx, by] = o.points[i];
+          const L = Math.hypot(bx - ax, by - ay);
+          if (!L) continue;
+          const ux = (bx - ax) / L, uy = (by - ay) / L;
+          for (let t = carry; t < L - 1e-9; t += LK) {
+            const m = Math.min(L, t + LK / 2);
+            links.push({ x: ax + ux * m, y: ay + uy * m, a: Math.atan2(-uy, ux), face: idx++ % 2 === 0 });
+          }
+          carry = (carry - L) % LK; if (carry < 0) carry += LK;
+        }
+        // 1) umbra (contur închis), 2) metalul, 3) luciul — fețele întâi, profilele peste ele
+        for (const pass of [0, 1, 2]) {
+          for (const k of [true, false]) {
+            for (const l of links) {
+              if (l.face !== k) continue;
+              const X = sx(l.x), Y = sy(l.y);
+              ctx.save(); ctx.translate(X, Y); ctx.rotate(l.a);
+              if (l.face) {
+                const rx = LK * 0.62 * S, ry = LK * 0.32 * S;
+                ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, TAU);
+                if (pass === 0) { ctx.strokeStyle = 'rgba(5,6,15,0.75)'; ctx.lineWidth = Math.max(2, S * 0.12); ctx.stroke(); }
+                else if (pass === 1) { ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.4, S * 0.07); ctx.stroke(); }
+                else { ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = Math.max(1, S * 0.025); ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, Math.PI * 1.1, Math.PI * 1.6); ctx.stroke(); }
+              } else {
+                const hl = LK * 0.62 * S;
+                ctx.beginPath(); ctx.moveTo(-hl, 0); ctx.lineTo(hl, 0);
+                if (pass === 0) { ctx.strokeStyle = 'rgba(5,6,15,0.75)'; ctx.lineWidth = Math.max(3, S * 0.16); ctx.stroke(); }
+                else if (pass === 1) { ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.8, S * 0.09); ctx.stroke(); }
+                else { ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = Math.max(1, S * 0.025); ctx.beginPath(); ctx.moveTo(-hl * 0.6, -S * 0.02); ctx.lineTo(hl * 0.3, -S * 0.02); ctx.stroke(); }
+              }
+              ctx.restore();
+            }
+          }
+        }
+      }
+      ctx.restore();
+    }
+
+    // ─────────── pereți poligonali (type 'wall') ───────────
+    function polyPath(pts) {
+      ctx.beginPath();
+      pts.forEach((p, i) => (i ? ctx.lineTo(sx(p[0]), sy(p[1])) : ctx.moveTo(sx(p[0]), sy(p[1]))));
+      ctx.closePath();
+    }
+    function drawWalls(h) {
+      const list = visible(byType.wall, 2);
+      if (!list.length) return;
+      const plain = list.filter((o) => o.skin !== 'snake');
+      if (plain.length) drawPlainWalls(plain, h);
+      for (const o of list) if (o.skin === 'snake' && snakeInfo.has(o)) drawSnakeWall(o);
+      for (const o of visible(snakeTails, 2)) drawSnakeTail(o);
+      for (const o of visible(snakeHeads, 2)) drawSnakeHead(o);
+    }
+    // perete obișnuit: ca blocurile (strălucire + contur dublu, umplutură, grila interioară), dar pe poligon
+    function drawPlainWalls(list, h) {
+      const lw = V.BLOCK_LINE_W * S;
+      const line = V.BLOCK_LINE || `hsl(${h + 150},100%,78%)`;
+      ctx.save();
+      ctx.lineJoin = 'miter'; ctx.strokeStyle = line;
+      ctx.globalAlpha = 0.16; ctx.lineWidth = lw * 6;
+      for (const o of list) { polyPath(o.points); ctx.stroke(); }
+      ctx.globalAlpha = 1; ctx.lineWidth = lw * 2;
+      for (const o of list) { polyPath(o.points); ctx.stroke(); }
+      for (const o of list) {
+        const ys = o.points.map((p) => p[1]), y1 = Math.max(...ys), y0 = Math.min(...ys);
+        const g = ctx.createLinearGradient(0, sy(y1), 0, sy(y0));
+        g.addColorStop(0, V.BLOCK_FILL_TOP); g.addColorStop(1, V.BLOCK_FILL_BOTTOM);
+        polyPath(o.points); ctx.fillStyle = g; ctx.fill();
+        // grila, decupată la poligon
+        ctx.save(); ctx.clip();
+        ctx.strokeStyle = line; ctx.globalAlpha = V.BLOCK_GRID_ALPHA; ctx.lineWidth = Math.max(1, S * 0.03);
+        const xs = o.points.map((p) => p[0]);
+        const xa = Math.max(Math.min(...xs), camX - 1), xb = Math.min(Math.max(...xs), camX + viewW() + 1);
+        ctx.beginPath();
+        for (let gx = Math.ceil(xa); gx < xb; gx++) { ctx.moveTo(sx(gx), sy(y0)); ctx.lineTo(sx(gx), sy(y1)); }
+        for (let gy = Math.ceil(y0); gy < y1; gy++) { ctx.moveTo(sx(xa), sy(gy)); ctx.lineTo(sx(xb), sy(gy)); }
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+    // solzii: semicercuri suprapuse (ca țiglele), aliniați la lume, în dreptunghiul [x0,x1]×[y0,y1] (decupat dinainte)
+    function drawScales(x0, x1, y0, y1, alpha) {
+      const st = V.SCALE_STEP, rowH = st * 0.62, r = st * 0.56 * S;
+      const xa = Math.max(x0, camX - 1), xb = Math.min(x1, camX + viewW() + 1);
+      if (xa >= xb) return;
+      ctx.beginPath();
+      for (let row = Math.floor(y0 / rowH) - 1; row * rowH <= y1 + rowH; row++) {
+        const off = row & 1 ? st / 2 : 0, Y = sy(row * rowH);
+        for (let c = Math.floor((xa - off) / st) - 1; c * st + off <= xb + st; c++) {
+          const X = sx(c * st + off);
+          ctx.moveTo(X + r, Y); ctx.arc(X, Y, r, 0, Math.PI);
+        }
+      }
+      ctx.strokeStyle = V.SNAKE_SCALE; ctx.globalAlpha = alpha; ctx.lineWidth = Math.max(1, S * 0.035); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    function bodyGradient(y0, y1) {
+      const g = ctx.createLinearGradient(0, sy(y1), 0, sy(y0));
+      g.addColorStop(0, mix(V.SNAKE_BODY, '#ffffff', 0.18)); g.addColorStop(0.55, V.SNAKE_BODY); g.addColorStop(1, mix(V.SNAKE_BODY, '#000000', 0.35));
+      return g;
+    }
+    function strokeChain(ch) {
+      ctx.beginPath();
+      ch.forEach((p, i) => (i ? ctx.lineTo(sx(p[0]), sy(p[1])) : ctx.moveTo(sx(p[0]), sy(p[1]))));
+      ctx.stroke();
+    }
+    function drawSnakeWall(o) {
+      const info = snakeInfo.get(o), [x0, x1, y0, y1] = info.box;
+      ctx.save();
+      ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      // 1) interiorul corpului: umbră caldă care pleacă din burtă spre culoar (se vede că ești „în” șarpe)
+      for (const [w, a] of [[1.6, 0.13], [1.0, 0.15], [0.5, 0.2]]) {
+        ctx.strokeStyle = mix(V.SNAKE_MOUTH, '#000000', 0.45, a); ctx.lineWidth = w * 2 * S;
+        for (const ch of info.chains) strokeChain(ch);
+      }
+      // 2) conturul gros închis (separă corpul de orice fundal) + umplutura
+      polyPath(o.points);
+      ctx.strokeStyle = V.SNAKE_OUTLINE; ctx.lineWidth = S * 0.2; ctx.stroke();
+      ctx.fillStyle = bodyGradient(y0, y1); ctx.fill();
+      // 3) în interiorul poligonului: solzi, pete pe spate, burta cu plăci
+      ctx.save(); ctx.clip();
+      drawScales(x0, x1, y0, y1, 0.5);
+      for (const m of info.marks) {
+        if (m.cx < camX - 2 || m.cx > camX + viewW() + 2) continue;
+        const d = (u, v) => [sx(m.cx + m.ux * u + m.uy * v), sy(m.cy + m.uy * u - m.ux * v)];
+        ctx.beginPath();
+        [d(0.36, 0), d(0, 0.2), d(-0.36, 0), d(0, -0.2)].forEach(([X, Y], i) => (i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y)));
+        ctx.closePath(); ctx.fillStyle = mix(V.SNAKE_SCALE, V.SNAKE_BODY, 0.15, 0.85); ctx.fill();
+        ctx.beginPath();
+        [d(0.17, 0), d(0, 0.09), d(-0.17, 0), d(0, -0.09)].forEach(([X, Y], i) => (i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y)));
+        ctx.closePath(); ctx.fillStyle = mix(V.SNAKE_BELLY, V.SNAKE_BODY, 0.35, 0.7); ctx.fill();
+      }
+      // burta: fâșie de ~0.35 blocuri de-a lungul muchiilor dinspre culoar, cu plăci transversale
+      ctx.strokeStyle = mix(V.SNAKE_BELLY, V.SNAKE_SCALE, 0.55); ctx.lineWidth = 0.8 * S;
+      for (const ch of info.chains) strokeChain(ch);
+      ctx.strokeStyle = V.SNAKE_BELLY; ctx.lineWidth = 0.68 * S;
+      for (const ch of info.chains) strokeChain(ch);
+      ctx.strokeStyle = mix(V.SNAKE_BELLY, '#000000', 0.35, 0.8); ctx.lineWidth = Math.max(1, S * 0.03);
+      ctx.beginPath();
+      for (const e of info.edges) {
+        if (!e.belly) continue;
+        for (let t = 0.2; t < e.L; t += 0.3) {
+          const px = e.a[0] + e.ux * t, py = e.a[1] + e.uy * t;
+          if (px < camX - 1 || px > camX + viewW() + 1) continue;
+          ctx.moveTo(sx(px), sy(py)); ctx.lineTo(sx(px - e.nx * 0.38), sy(py - e.ny * 0.38));
+        }
+      }
+      ctx.stroke();
+      ctx.restore();
+      // 4) contur fin + marginea luminoasă a burții (limita care omoară)
+      polyPath(o.points);
+      ctx.strokeStyle = V.SNAKE_OUTLINE; ctx.lineWidth = Math.max(1.5, S * 0.07); ctx.stroke();
+      ctx.strokeStyle = mix(V.SNAKE_BELLY, '#ffffff', 0.5); ctx.lineWidth = Math.max(1.5, S * 0.06);
+      for (const ch of info.chains) strokeChain(ch);
+      ctx.restore();
+    }
+    // coada: decor de-a lungul poliliniei, lată `w` la început și ascuțită la capăt; se desenează PESTE corp,
+    // fără contur la capătul lat (acolo se lipește de corp: primul punct se pune pe capătul pereților-șarpe)
+    function drawSnakeTail(o) {
+      const pts = o.points, w = o.w || 1.2;
+      let total = 0;
+      const cum = [0];
+      for (let i = 1; i < pts.length; i++) { total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); cum.push(total); }
+      const L = [], R = [];
+      pts.forEach((p, i) => {
+        const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+        const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1;
+        const half = (w / 2) * Math.pow(1 - cum[i] / (total || 1), 0.8);
+        L.push([p[0] - dy / len * half, p[1] + dx / len * half]); R.push([p[0] + dy / len * half, p[1] - dx / len * half]);
+      });
+      const poly = L.concat(R.reverse());
+      const ys = poly.map((p) => p[1]), xs = poly.map((p) => p[0]);
+      ctx.save();
+      ctx.lineJoin = 'round';
+      const open = () => { ctx.beginPath(); poly.forEach((p, i) => (i ? ctx.lineTo(sx(p[0]), sy(p[1])) : ctx.moveTo(sx(p[0]), sy(p[1])))); };
+      open(); ctx.strokeStyle = V.SNAKE_OUTLINE; ctx.lineWidth = S * 0.2; ctx.stroke();
+      polyPath(poly); ctx.fillStyle = bodyGradient(Math.min(...ys), Math.max(...ys)); ctx.fill();
+      ctx.save(); ctx.clip(); drawScales(Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys), 0.5); ctx.restore();
+      open(); ctx.strokeStyle = V.SNAKE_OUTLINE; ctx.lineWidth = Math.max(1.5, S * 0.07); ctx.stroke();
+      ctx.restore();
+    }
+    // capul: bot rotunjit + creștet cu ochi deasupra gurii, maxilar sub ea; gura deschisă = intrarea în culoar
+    // (x, y) = vârful botului / mijlocul gurii, h = înălțimea gurii (între gingii), len = lungimea fălcilor
+    function drawSnakeHead(o) {
+      const x = o.x, y = o.y, hm = o.h || 3, len = headLen(o);
+      const gu = y + hm / 2, gd = y - hm / 2;        // gingia de sus / de jos
+      const H1 = Math.max(1.9, hm * 0.55), H2 = Math.max(1.1, hm * 0.32);   // creștetul / bărbia
+      const P_ = (px, py) => [sx(px), sy(py)];
+      const curve = (pts) => { ctx.moveTo(...P_(pts[0][0], pts[0][1])); for (let i = 1; i < pts.length; i += 3) ctx.bezierCurveTo(...P_(...pts[i]), ...P_(...pts[i + 1]), ...P_(...pts[i + 2])); };
+      // falca de sus (creștetul): gingie → ceafă → creștet → bot
+      const upper = [[x + 0.15, gu], [x + len * 0.5, gu], [x + len, gu], [x + len + 0.9, gu + H1 * 0.55],
+        [x + len + 0.4, gu + H1 * 1.05], [x + len * 0.55, gu + H1 * 1.05], [x + len * 0.15, gu + H1],
+        [x - 0.45, gu + H1 * 0.75], [x - 0.6, gu + 0.35], [x + 0.15, gu]];
+      // maxilarul: gingie → gât → bărbie → vârf
+      const lower = [[x + 0.35, gd], [x + len * 0.5, gd], [x + len, gd], [x + len + 0.7, gd - H2 * 0.6],
+        [x + len * 0.7, gd - H2 * 1.1], [x + len * 0.3, gd - H2 * 1.05], [x - 0.1, gd - H2 * 0.6],
+        [x - 0.3, gd - 0.2], [x - 0.05, gd], [x + 0.35, gd]];
+      ctx.save();
+      ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      for (const sh of [upper, lower]) {
+        const isUp = sh === upper;
+        ctx.beginPath(); curve(sh); ctx.closePath();
+        ctx.strokeStyle = V.SNAKE_OUTLINE; ctx.lineWidth = S * 0.2; ctx.stroke();
+        ctx.fillStyle = bodyGradient(isUp ? gu : gd - H2 * 1.1, isUp ? gu + H1 * 1.05 : gd); ctx.fill();
+        ctx.save(); ctx.clip();
+        drawScales(x - 1, x + len + 1, isUp ? gu : gd - H2 * 1.2, isUp ? gu + H1 * 1.1 : gd, 0.35);
+        // gingia: fâșia roz de-a lungul gurii
+        ctx.strokeStyle = V.SNAKE_MOUTH; ctx.lineWidth = 0.5 * S;
+        ctx.beginPath(); ctx.moveTo(...P_(x - 0.6, isUp ? gu : gd)); ctx.lineTo(...P_(x + len + 0.2, isUp ? gu : gd)); ctx.stroke();
+        // plăcile mari de pe bot (creștet) / de sub bărbie
+        ctx.strokeStyle = V.SNAKE_SCALE; ctx.globalAlpha = 0.55; ctx.lineWidth = Math.max(1, S * 0.04);
+        ctx.beginPath();
+        if (isUp) for (let i = 0; i < 3; i++) { const cx = x + 0.4 + i * 0.75; ctx.moveTo(...P_(cx, gu + H1 * 0.95)); ctx.quadraticCurveTo(...P_(cx + 0.35, gu + H1 * 0.62), ...P_(cx + 0.75, gu + H1 * 0.95)); }
+        else for (let i = 0; i < 4; i++) { const cx = x + 0.3 + i * len * 0.22; ctx.moveTo(...P_(cx, gd - 0.25)); ctx.lineTo(...P_(cx + 0.3, gd - H2 * 0.9)); }
+        ctx.stroke(); ctx.globalAlpha = 1;
+        ctx.restore();
+        ctx.beginPath(); curve(sh); ctx.closePath();
+        ctx.strokeStyle = V.SNAKE_OUTLINE; ctx.lineWidth = Math.max(1.5, S * 0.07); ctx.stroke();
+      }
+      // nara
+      ctx.fillStyle = V.SNAKE_OUTLINE;
+      ctx.beginPath(); ctx.ellipse(sx(x - 0.12), sy(gu + H1 * 0.55), S * 0.11, S * 0.06, -0.5, 0, TAU); ctx.fill();
+      // ochiul: iris galben, pupilă-fantă, sprânceană încruntată; clipește din când în când
+      const ex = x + len * 0.52, ey = gu + H1 * 0.6, er = Math.min(0.5, H1 * 0.26);
+      const blink = ((time + x * 0.37) % 4.2) < 0.13;
+      ctx.fillStyle = V.SNAKE_OUTLINE;
+      ctx.beginPath(); ctx.arc(sx(ex), sy(ey), (er + 0.08) * S, 0, TAU); ctx.fill();
+      if (blink) {
+        ctx.strokeStyle = V.SNAKE_EYE; ctx.lineWidth = Math.max(1.5, S * 0.06);
+        ctx.beginPath(); ctx.moveTo(sx(ex - er * 0.8), sy(ey)); ctx.lineTo(sx(ex + er * 0.8), sy(ey)); ctx.stroke();
+      } else {
+        const g = ctx.createRadialGradient(sx(ex - er * 0.3), sy(ey + er * 0.3), 0, sx(ex), sy(ey), er * S);
+        g.addColorStop(0, mix(V.SNAKE_EYE, '#ffffff', 0.5)); g.addColorStop(0.7, V.SNAKE_EYE); g.addColorStop(1, mix(V.SNAKE_EYE, '#000000', 0.35));
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx(ex), sy(ey), er * S, 0, TAU); ctx.fill();
+        // pupila se uită puțin spre jucător (spre stânga-jos, la intrare)
+        ctx.fillStyle = '#05060b';
+        ctx.beginPath(); ctx.ellipse(sx(ex - er * 0.18), sy(ey), er * 0.2 * S, er * 0.8 * S, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.9)';
+        ctx.beginPath(); ctx.arc(sx(ex + er * 0.3), sy(ey + er * 0.38), er * 0.2 * S, 0, TAU); ctx.fill();
+      }
+      ctx.strokeStyle = V.SNAKE_OUTLINE; ctx.lineWidth = Math.max(2, S * 0.12);
+      ctx.beginPath(); ctx.moveTo(sx(ex - er * 1.5), sy(ey + er * 1.45)); ctx.lineTo(sx(ex + er * 1.3), sy(ey + er * 0.95)); ctx.stroke();
+      ctx.restore();
+    }
+
     // vârfurile unui țep (în coordonate de lume), după SPEC
     function spikePoly(o) {
       if (o.dir === 'left' || o.dir === 'right') {
@@ -505,9 +864,10 @@
         ctx.strokeStyle = `hsla(${h + 150},100%,85%,0.18)`; ctx.lineWidth = V.SPIKE_LINE_W * S * 4; ctx.stroke();
         const side = o.dir === 'left' || o.dir === 'right';
         const g = side ? ctx.createLinearGradient(sx(p[2][0]), 0, sx(p[0][0]), 0) : ctx.createLinearGradient(0, sy(p[2][1]), 0, sy(p[0][1]));
-        g.addColorStop(0, '#1a1d33'); g.addColorStop(1, V.SPIKE_FILL);
+        const fang = fangs.has(o);   // dinte de șarpe: colț fildeș cu contur închis (tot țep: omoară la fel)
+        g.addColorStop(0, fang ? V.SNAKE_FANG : '#1a1d33'); g.addColorStop(1, fang ? mix(V.SNAKE_FANG, '#8a7a50', 0.45) : V.SPIKE_FILL);
         ctx.fillStyle = g; ctx.fill();
-        ctx.strokeStyle = V.SPIKE_LINE; ctx.lineWidth = Math.max(1.2, V.SPIKE_LINE_W * S); ctx.stroke();
+        ctx.strokeStyle = fang ? V.SNAKE_OUTLINE : V.SPIKE_LINE; ctx.lineWidth = Math.max(1.2, V.SPIKE_LINE_W * S * (fang ? 1.3 : 1)); ctx.stroke();
         // triunghi interior subțire (detaliu)
         const cx = (p[0][0] + p[1][0] + p[2][0]) / 3, cy = (p[0][1] + p[1][1] + p[2][1]) / 3;
         ctx.beginPath();
@@ -793,6 +1153,7 @@
       for (const o of visible(byType.block, 2)) rect([o.x, o.x + o.w, o.y, o.y + o.h]);
       ctx.strokeStyle = '#ff3355'; ctx.fillStyle = 'rgba(255,51,85,0.55)';
       for (const o of visible(byType.spike, 2)) { const b = P.spikeHitbox(o); fillRect(b); rect(b); }
+      for (const o of visible(byType.wall, 2)) { polyPath(o.points); ctx.fill(); ctx.stroke(); }
       ctx.strokeStyle = '#ffe14a';
       for (const o of visible(byType.orb, 2)) { const h = P.CONST.ORB_ZONE / 2; rect([o.x - h, o.x + h, o.y - h, o.y + h]); }
       for (const o of visible(byType.pad, 2)) rect([o.x, o.x + (o.w || 1), o.y, o.y + P.CONST.PAD_H]);
@@ -882,6 +1243,7 @@
       drawFinish();
       for (const o of visible(byType.portal, 3)) drawPortal(o, true);
       drawBlocks(h);
+      drawWalls(h);
       drawDecoOutlines(h);
       drawPads(v.used || 0);
       drawSpikes(h);

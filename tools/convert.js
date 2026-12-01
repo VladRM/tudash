@@ -113,7 +113,13 @@ function build(T, opts) {
     } else if (o.kind === 'line') {
       const d = { id: o.id, type: 'deco', points: o.points.map(([px, py]) => { const b = conv(o.img, px, py); return [r2(b.x), r2(b.y)]; }), src: o.id };
       if (o.fill) d.fill = o.fill;   // 'up' | 'down' | 'none' (vezi docs/SPEC.md)
+      if (o.style) d.style = o.style;   // 'chain' = lanț din zale (doar desen, vezi docs/SPEC.md)
       out.push(d);
+    } else if (o.kind === 'wall') {
+      // perete poligonal (închis): punctele se convertesc ca la decor, fără alinierea la 0.5 — muchiile oblice rămân oblice
+      const w = { id: o.id, type: 'wall', points: o.points.map(([px, py]) => { const b = conv(o.img, px, py); return [r2(b.x), r2(b.y)]; }), src: o.id };
+      if (o.skin) w.skin = o.skin;   // 'snake' = corp de șarpe (doar aspectul; vezi docs/SPEC.md)
+      out.push(w);
     }
   }
 
@@ -128,8 +134,8 @@ function build(T, opts) {
     const orig = {};
     for (const k of ['x', 'y', 'w', 'h']) if (k in ob) orig[k] = ob[k];
     const nb = Object.assign({}, ob);
-    if (ob.type === 'deco') {
-      // decorul n-are x/y: dx/dy mută toate punctele liniei
+    if (ob.points) {
+      // decorul și pereții n-au x/y: dx/dy mută toate punctele (set: { points } le înlocuiește)
       orig.points = ob.points;
       nb.points = ob.points.map(([x, y]) => [r2(x + (m.dx || 0)), r2(y + (m.dy || 0))]);
     } else {
@@ -162,8 +168,9 @@ function build(T, opts) {
     if (b) { removed.push({ src: ob.src, id: ob.id, reason: `Conversie: ar fi stat în interiorul blocului ${b.id}.` }); objects.splice(i, 1); }
   }
 
-  // ordinea: după x, decorul la final
-  objects.sort((p, q) => (p.type === 'deco') - (q.type === 'deco') || (p.x || 0) - (q.x || 0));
+  // ordinea: după x (pereții: după cel mai din stânga punct), decorul la final
+  const sortX = (o) => (o.type === 'wall' && o.points ? Math.min(...o.points.map((p) => p[0])) : o.x || 0);
+  objects.sort((p, q) => (p.type === 'deco') - (q.type === 'deco') || sortX(p) - sortX(q));
   return { objects, removed };
 }
 

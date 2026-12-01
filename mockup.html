@@ -143,7 +143,7 @@
         var y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y); return { x: a.x, y: y0, w: b.x - a.x, h: y1 - y0 };
       case 'orb': a = tb(o, o.cx, o.cy); return { x: a.x - 0.5, y: a.y - 0.5, w: 1, h: 1 };
       case 'pad': a = tb(o, o.x1, T.image(o.img).floorPy); b = tb(o, o.x2, 0); return { x: a.x, y: a.y, w: b.x - a.x, h: 0.25 };
-      case 'line':
+      case 'line': case 'wall':
         var xs = [], ys = []; o.points.forEach(function (p) { var q = tb(o, p[0], p[1]); xs.push(q.x); ys.push(q.y); });
         var mnx = Math.min.apply(0, xs), mny = Math.min.apply(0, ys);
         return { x: mnx, y: mny, w: Math.max.apply(0, xs) - mnx, h: Math.max.apply(0, ys) - mny };
@@ -179,7 +179,11 @@
         return { x: o.x, y: o.y, w: 1, h: o.small ? 0.5 : 1 };
       case 'orb': return { x: o.x - 0.5, y: o.y - 0.5, w: 1, h: 1 };
       case 'pad': return { x: o.x, y: o.y, w: o.w || 1, h: 0.25 };
-      case 'deco':
+      case 'wall': case 'deco':
+        if (!o.points) { // capul șarpelui: (x, y) = vârful botului, h = deschiderea gurii, len = lungimea fălcilor
+          var ln = o.len || 4, hh = o.h || 0;
+          return { x: o.x - 1.5, y: o.y - hh / 2 - 2, w: 1.5 + ln, h: hh + 5 };
+        }
         var xs = o.points.map(function (p) { return p[0]; }), ys = o.points.map(function (p) { return p[1]; });
         var a = Math.min.apply(0, xs), b = Math.min.apply(0, ys);
         return { x: a, y: b, w: Math.max.apply(0, xs) - a, h: Math.max.apply(0, ys) - b };
@@ -215,8 +219,26 @@
           ctx.fillStyle = '#508'; ctx.font = '11px system-ui'; ctx.fillText(o.mode, X(o.x) + 2, Y(o.y + o.h) + 12);
         }
         break;
+      case 'wall':
+        path(o.points); ctx.closePath();
+        if (orig) ctx.stroke(); else {
+          ctx.fillStyle = o.skin === 'snake' ? '#6a6' : '#999'; ctx.fill(); ctx.strokeStyle = o.skin === 'snake' ? '#363' : '#555'; ctx.lineWidth = 1; ctx.stroke();
+        }
+        break;
       case 'deco':
-        path(o.points); ctx.strokeStyle = orig ? 'orange' : '#999'; ctx.lineWidth = 1; ctx.stroke();
+        ctx.strokeStyle = orig ? 'orange' : '#999'; ctx.lineWidth = 1;
+        if (o.points && o.snake !== 'tail') {
+          if (o.style === 'chain') ctx.setLineDash([2, 4]);   // lanț: punctat
+          path(o.points); ctx.stroke();
+        } else if (o.snake === 'tail' && o.points) {
+          path(o.points); ctx.strokeStyle = orig ? 'orange' : '#6a6'; ctx.lineWidth = Math.max(1, (o.w || 1.2) * z * 0.5); ctx.stroke(); ctx.lineWidth = 1;
+        } else if (o.snake === 'head') {
+          // capul șarpelui: contur oval în jurul căsuței lui + un ochi
+          var hb = lvBox(o);
+          ctx.beginPath(); ctx.ellipse(X(hb.x + hb.w / 2), Y(hb.y + hb.h / 2), hb.w / 2 * z, hb.h / 2 * z, 0, 0, 7);
+          ctx.strokeStyle = orig ? 'orange' : '#363'; ctx.stroke();
+          if (!orig) { circ(o.x + (o.len || 4) * 0.55, o.y + (o.h || 0) / 2 + 1.2, 0.25); ctx.fillStyle = '#222'; ctx.fill(); }
+        }
         break;
     }
     dash(false);
@@ -247,6 +269,8 @@
         break;
       case 'line':
         path(o.points.map(function (p) { var q = tb(o, p[0], p[1]); return [q.x, q.y]; })); ctx.stroke(); break;
+      case 'wall':
+        path(o.points.map(function (p) { var q = tb(o, p[0], p[1]); return [q.x, q.y]; })); ctx.closePath(); ctx.stroke(); break;
     }
   }
 

@@ -10,6 +10,7 @@
     { slug: 'monstrul', name: 'Nivelul 1', order: 1, drawings: ['drawings/monstrul_a.jpeg', 'drawings/monstrul_b.jpeg'], draft: false },
     { slug: 'scara', name: 'Nivelul 2', order: 2, drawings: ['drawings/scara_a.jpeg', 'drawings/scara_b.jpeg'], draft: false },
     { slug: 'candelabrul', name: 'Nivelul 3', order: 3, drawings: ['drawings/candelabrul_a.jpeg', 'drawings/candelabrul_b.jpeg'], draft: false },
+    { slug: 'sarpele', name: 'Nivelul 4', order: 4, drawings: ['drawings/sarpele_a.jpeg', 'drawings/sarpele_b.jpeg'], draft: false },
   ];
   root.LEVEL_INDEX = LEVEL_INDEX;
   if (typeof module !== 'undefined' && module.exports) module.exports = LEVEL_INDEX;

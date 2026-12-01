@@ -29,8 +29,14 @@ function makeLevel(slug, modsOverride) {
   const MODS = modsOverride || opts.mods || {};
   const { objects, removed } = build(T, Object.assign({}, opts, { mods: MODS }));
   const notes = (opts.notes || []).slice();
+  // nota automată pentru fiecare extraX; mods.js o poate înlocui: extraXNotes: { img2: 'text' } (sau false = fără notă),
+  // ori extraXNotes: false pentru toate (ex. când extraX doar mută o foaie, iar notele generale explică de ce)
+  const xn = opts.extraXNotes;
   for (const [imgId, n] of Object.entries(opts.extraX || {})) {
-    if (n) notes.push(`Am lăsat ${n} blocuri în plus înaintea foii ${imgId} (foile sunt separate), ca jucătorul să aibă loc să se stabilizeze.`);
+    if (!n || xn === false) continue;
+    const custom = xn && Object.prototype.hasOwnProperty.call(xn, imgId) ? xn[imgId] : undefined;
+    if (custom === false) continue;
+    notes.push(typeof custom === 'string' ? custom : `Am lăsat ${n} blocuri în plus înaintea foii ${imgId} (foile sunt separate), ca jucătorul să aibă loc să se stabilizeze.`);
   }
   return {
     slug, name: L.levelName(slug), speed: opts.speed != null ? opts.speed : 10.386, startX: opts.startX || 0,

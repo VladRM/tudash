@@ -8,7 +8,7 @@
 (function (root) {
 'use strict';
 
-const KIND_PREFIX = { block: 'b', slab: 'slab', spikes: 's', orb: 'orb', pad: 'pad', portal: 'portal', line: 'line' };
+const KIND_PREFIX = { block: 'b', slab: 'slab', spikes: 's', orb: 'orb', pad: 'pad', portal: 'portal', line: 'line', wall: 'wall' };
 // ordinea câmpurilor la scriere (ca în transcrierile scrise de mână)
 const KIND_FIELDS = {
   block: ['x1', 'x2', 'y1', 'y2'],
@@ -18,7 +18,8 @@ const KIND_FIELDS = {
   orb: ['cx', 'cy'],
   pad: ['x1', 'x2'],
   portal: ['mode', 'x1', 'x2', 'y1', 'y2'],
-  line: ['fill'],
+  line: ['fill', 'style'],
+  wall: ['skin'],
 };
 const MODE_NAME = { cube: 'CUB', ship: 'NAVĂ', wave: 'VAL' };
 const IMAGE_FIELDS = ['id', 'src', 'mode', 'widthPx', 'heightPx', 'floorPy', 'xOffset', 'pxPerBlockX', 'pxPerBlockY'];
@@ -82,7 +83,7 @@ function objectLine(o) {
   for (const k of Object.keys(o)) if (!done.has(k) && o[k] !== undefined) parts.push(key(k) + ': ' + val(o[k]));
   if (o.note !== undefined) parts.push('note: ' + str(o.note));
   let line = '    { ' + parts.join(', ');
-  if (o.kind === 'line' || o.points !== undefined) {
+  if (o.kind === 'line' || o.kind === 'wall' || o.points !== undefined) {
     // compact, ca în fișierele scrise de mână: [[x,y],[x,y],...]
     const pts = 'points: [' + (o.points || []).map((p) => (Array.isArray(p) ? '[' + p.map(num).join(',') + ']' : val(p))).join(',') + ']';
     // liniile lungi: punctele pe rândul următor (ca în fișierele scrise de mână)
@@ -142,7 +143,8 @@ function serialize(doc) {
   L.push('  //  orb     {cx,cy}                            inel/orb galben de săritură (cerculeț hașurat)');
   L.push('  //  pad     {x1,x2}                            pad galben de săritură (liniuța groasă de pe podea)');
   L.push("  //  portal  {x1,x2,y1,y2,mode}                 golul prin care intri (trecere în alt mod; mode 'finish' = finalul)");
-  L.push("  //  line    {points:[[x,y],...], fill?}        linie decorativă (tavan / dealuri); fill 'none' = doar contur (vezi docs/SPEC.md)");
+  L.push("  //  line    {points:[[x,y],...], fill?, style?} linie decorativă (tavan / dealuri); fill 'none' = doar contur (vezi docs/SPEC.md); style 'chain' = lanț din zale");
+  L.push("  //  wall    {points:[[x,y],...], skin?}        perete solid poligonal (închis, muchii oblice); skin 'snake' = corp de șarpe");
   L.push('  const objects = [');
   // grupate pe foi, în ordinea foilor; în cadrul unei foi ordinea rămâne cea din listă
   const order = images.map((im) => im.id);

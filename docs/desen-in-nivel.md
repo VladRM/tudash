@@ -89,6 +89,8 @@ recunoaște simbolurile. Ce a însemnat fiecare simbol la nivelul 3 (primul cons
 | zonă închisă între podea și tavan, plină de obstacole agățate și ridicate | secțiune navă |
 | linie subțire, ștearsă, care șerpuiește printre obstacole | **traseul gândit de Tudor** — păstrează-l ca reper pentru modificări |
 | mâzgăleală pe un bloc | doar umplutură (bloc solid) |
+| linii paralele în zig-zag (un culoar), cu o gură cu dinți la un capăt | corpul unui șarpe: doi pereți diagonali (`wall`, `skin: 'snake'`) de o parte și de alta a culoarului (secțiune val); dinții = țepi; capul / coada = decor `snake` adăugat în mods.js |
+| lanț din ovale (zale) care ține o platformă | decor: `line` cu `style: 'chain'` (doar desen) |
 
 Dacă un simbol e ambiguu (ex. un tip nou de portal, un cerc de altă culoare, o săgeată) — **întreabă**
 (pe Vlad sau pe Tudor) înainte să inventezi o mecanică. Ce nu există încă în motor: vezi secțiunea 9.
@@ -100,7 +102,7 @@ Dacă un simbol e ambiguu (ex. un tip nou de portal, un cerc de altă culoare, o
 **Cu trasorul (recomandat):** `tools/tracer.html?level=<slug>` (sau fără `?level`, pentru lista nivelurilor,
 „Nivel nou, din poze” ori un `transcription.js` de pe disc). Pe fiecare foaie: „Calibrează” (clic pe podea, apoi
 pe două linii ale caietului aflate la N pătrățele; întinderea pe orizontală e un câmp separat), alege modul foii,
-apoi desenează obiectele cu uneltele din bară (bloc, platformă, țepi, orb, pad, portal, linie; `?` arată
+apoi desenează obiectele cu uneltele din bară (bloc, platformă, țepi, orb, pad, portal, linie — cu „Stil” normal / lanț —, perete — poligon închis, cu „Aspect” normal / șarpe; `?` arată
 scurtăturile). Linia galbenă punctată = ce devine obiectul în joc (aceeași conversie ca `build_level.js`, din
 `tools/convert.js`), iar lista „scoase” arată ce se pierde la conversie și de ce. Lucrul se salvează singur în
 browser; la final „Exportă transcription.js” → pune fișierul în `levels/<slug>/`. Exportul scrie obiectele ca listă
@@ -131,7 +133,7 @@ Setează pe fiecare foaie `mode` (`'cube'` sau `'ship'`), iar finalul nivelului 
 `{kind:'portal', mode:'finish'}` (marginea lui din dreapta = `finishX`).
 
 Apoi scrie obiectele în formatul din `levels/candelabrul/transcription.js` (tipuri: `block`, `slab`, `spikes`, `orb`,
-`pad`, `portal`, `line`), fiecare cu `id` unic (`i<foaie>_<nume>`), `img` și o `note` în română care
+`pad`, `portal`, `line`, `wall`), fiecare cu `id` unic (`i<foaie>_<nume>`), `img` și o `note` în română care
 spune ce e („Stâlpul T 1 — bara de sus”). Notele apar în mock-up și ajută mult la discuții.
 
 Sfaturi:
@@ -141,6 +143,10 @@ Sfaturi:
 - Țepii desenați într-o parte (spre stânga / spre dreapta, ex. pe laturile monstrului de la nivelul 1):
   `{kind:'spikes', dir:'left'|'right', y1, y2, basePx, tipPx, count}` — `y1..y2` = înălțimea șirului,
   `basePx` = peretele pe care stau, `tipPx` = vârfurile.
+- Pereți (diagonali, corpul șarpelui): `{kind:'wall', points:[[px,py],...], skin?:'snake', note}` — poligon închis în
+  pixeli, fără repetarea ultimului punct; punctele se rotunjesc la 0.01 (fără aliniere la 0.5, diagonalele rămân
+  diagonale). Liniile pot avea `style:'chain'` (lanț, doar decor). În trasor: unealta „Perete” (tasta W; select
+  „Aspect” normal / șarpe) și select „Stil” (normal / lanț) la linii.
 - Nu „repara” nimic aici, chiar dacă vezi că e imposibil — notează în minte unde, pentru pasul 4.
 
 ## 3. Verificare prin suprapunere
@@ -168,6 +174,9 @@ uniformă de 1.5× păstrează aspectul și rezolvă de la sine multe locuri. Pe
 **Modificările** (tabelul `MODS` / `mods([...], {...})` din `levels/<slug>/mods.js`):
 - `dx`, `dy` — deplasare; `set: {x, y, w, h}` — suprascriere; `remove: 'motiv'` — scoatere;
   `add: {type, x, y, …}` — obiect NOU, nedesenat (cheia = id-ul lui; ex. un portal spre val, ca la nivelul 2);
+  La pereți (`wall`) și decor: `dx` / `dy` mută toate punctele, `set: { points: [...] }` le înlocuiește (coordonate de
+  joc), `orig.points` păstrează geometria fidelă, `add: { type: 'wall', points, skin? }` adaugă un perete nedesenat
+  (la fel capul / coada șarpelui: `add: { type: 'deco', snake: 'head' | 'tail', … }`, vezi SPEC.md);
   `mod: 'explicație'` — obligatoriu la fiecare schimbare, în română, scurt: *ce* s-a schimbat și *de ce*.
 - Cheia poate fi id-ul din transcriere (se aplică tuturor celulelor unui șir de țepi) sau id-ul unei
   celule (`i1_s3_6` = al 6-lea țep din șirul `i1_s3`).
@@ -203,6 +212,7 @@ Repere numerice (din `engine/physics.js`, `GDPhysics.CONST`):
 | navă | hitbox 0.9 × 0.6; urcă max 8 b/s, coboară max 9.5 b/s |
 | zona de zbor a navei | `y` între 0 și 10 |
 | hitbox țep | dreptunghi mic în mijlocul celulei (`x+0.4..0.6`, `y+0.3..0.7`) — țepii iartă |
+| perete (`wall`) | mortal la orice atingere, în orice mod; la 45° culoarul vertical liber al valului = deschiderea − 0.8 (recomandat în șarpe: deschidere ≥ 2.5–3, `waveMinPerpClearance` ≥ 0.85) |
 
 ## 5. Solverul — dovada că se poate termina
 
@@ -260,14 +270,15 @@ Un commit per nivel nou (pozele + transcrierea + modificările + fișierele gene
 
 ## 9. Ce știe motorul și ce nu
 
-Există: bloc, platformă subțire, țep (normal/mic, sus/jos), orb galben, pad galben, portal navă,
-final; modurile cub și navă; viteză 1×.
+Există: bloc, platformă subțire, țep (normal/mic, sus/jos/lateral), orb galben, pad galben, portal navă / val,
+final, perete poligonal cu muchii diagonale (`wall`, mortal; aspect de șarpe cu `skin: 'snake'` + cap / coadă ca
+decor), decor (linii, lanțuri); modurile cub, navă și val; viteză 1×.
 
 Nu există încă (dacă Tudor le desenează, trebuie adăugate în `engine/physics.js`, în starea
 solverului din `tools/solve.js`, în `game/render.js` și în `mockup.html`, apoi actualizat
 `docs/SPEC.md`): orburi/pad-uri de alte culori (roz = salt mic, albastru = gravitație inversă),
-portal de gravitație, portal înapoi în cub (are nevoie doar de randare + test), alte moduri (bilă, UFO,
-val), portaluri de viteză, obiecte care se mișcă, monede. Motorul trebuie să rămână determinist și
+portal de gravitație, portal înapoi în cub (are nevoie doar de randare + test), alte moduri (bilă, UFO),
+portaluri de viteză, obiecte care se mișcă, monede. Motorul trebuie să rămână determinist și
 `step()` pur — solverul depinde de asta.
 
 ## 10. Unelte

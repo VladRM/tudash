@@ -12,6 +12,11 @@
  *   groundLine           culoarea liniei de sol / tavan
  *   blockFillTop/Bottom  umplutura blocurilor;  blockLine = culoarea conturului (altfel derivată din nuanță)
  *   orb, pad, portalA, portalB, portalWave   accente (țepii, orburile și jucătorul rămân lizibile)
+ *   snakeBody, snakeScale   șarpele (pereți cu skin 'snake', decor snake: 'head' / 'tail'): corpul și solzii / petele
+ *   snakeBelly              burta (fâșia de pe partea dinspre culoar + marginea ei luminoasă, limita care omoară)
+ *   snakeOutline, snakeEye  conturul șarpelui; irisul ochiului
+ *   snakeMouth, snakeFang   gingiile + umbra din interiorul corpului; dinții (țepii din gura capului)
+ *   chain                   zalele lanțurilor (decor cu style 'chain'); altfel derivată din nuanța fundalului
  *
  * music — datele muzicale pentru audio.js (bucla are bass.length măsuri, fiecare de 16 pași de 16-mi):
  *   bpm        tempo

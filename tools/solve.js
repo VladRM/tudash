@@ -23,6 +23,9 @@
 //  5) Secțiunea navă: culoarul vertical liber de-a lungul traseului, pe obstacole, și pantele necesare.
 //  6) Secțiunea val: culoarul liber (ca la navă, pentru hitbox-ul 0.4×0.4) și fereastra fiecărei schimbări
 //     de direcție (cât de devreme / târziu poate fi făcută astfel încât nivelul să rămână terminabil).
+//  Pereții poligonali (type 'wall', muchii oblice) sunt obstacole mortale ca țepii: în culoar intră fiecare
+//  muchie a lor, tăiată la fâșia hitbox-ului; „perp” = distanța reală (euclidiană) de la hitbox la obstacolul de
+//  sus + la cel de jos (la un culoar oblic de 45° e deschiderea perpendiculară, mai mică decât cea verticală).
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -39,9 +42,43 @@ const WINDOW_TARGET = 80;         // ms
 // iar culoarul liber pentru hitbox-ul valului (0.4) ≥ 1.2 blocuri (deschiderea dintre țepi ≥ 1.6 = 4 × hitbox-ul)
 const WAVE_WINDOW_TARGET = 80;    // ms
 const WAVE_ROOM_TARGET = 1.2;     // blocuri
+const WAVE_PERP_TARGET = 0.85;    // printre pereți oblici: spațiul real rămas (sus + jos) — la 45° ≈ WAVE_ROOM_TARGET / √2
 const WAVE_COMFORT = 0.6;         // drumul ales: penalizăm trecerile la < 0.6 blocuri de obstacole...
 const WAVE_TURN_COST = 1.5;       // ... și fiecare schimbare de direcție (un drum fără „tremurat”)
 const WAVE_OFF = (1 - C.WAVE_SIZE) / 2;
+const WALL_NEAR = 2;              // drumul ales: distanța (euclidiană, × √2) până la pereți contează sub atâtea blocuri
+
+// ───────────── geometrie (pereți poligonali) ─────────────
+// distanța dintre două dreptunghiuri [x0,x1,y0,y1] (0 dacă se ating / suprapun)
+function rectDist(a, b) {
+  const dx = Math.max(0, b[0] - a[1], a[0] - b[1]), dy = Math.max(0, b[2] - a[3], a[2] - b[3]);
+  return Math.hypot(dx, dy);
+}
+function pointSegDist(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+  const t = L2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L2)) : 0;
+  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+}
+// distanța de la dreptunghiul r la segmentul (ax,ay)-(bx,by) (0 dacă îl atinge)
+function rectSegDist(r, ax, ay, bx, by) {
+  if (P.wallHit(r, { xs: [ax, bx], ys: [ay, by], n: 2, box: [Math.min(ax, bx), Math.max(ax, bx), Math.min(ay, by), Math.max(ay, by)] })) return 0;
+  const pr = (x, y) => Math.hypot(Math.max(0, r[0] - x, x - r[1]), Math.max(0, r[2] - y, y - r[3]));
+  return Math.min(pr(ax, ay), pr(bx, by),
+    pointSegDist(r[0], r[2], ax, ay, bx, by), pointSegDist(r[1], r[2], ax, ay, bx, by),
+    pointSegDist(r[0], r[3], ax, ay, bx, by), pointSegDist(r[1], r[3], ax, ay, bx, by));
+}
+// distanța de la dreptunghiul r la peretele w (pregătit cu P.prepWall); 0 dacă se suprapun
+function rectWallDist(r, w) {
+  if (P.wallHit(r, w)) return 0;
+  let d = Infinity;
+  for (let i = 0, j = w.n - 1; i < w.n; j = i++) d = Math.min(d, rectSegDist(r, w.xs[j], w.ys[j], w.xs[i], w.ys[i]));
+  return d;
+}
+// distanța de la dreptunghiul r la un obstacol din listă (bloc / țep = dreptunghi; perete = poligon); null = podea / tavan
+function obstDist(r, o) {
+  if (o.kind === 'podea' || o.kind === 'tavan') return null;
+  return o.wall ? rectWallDist(r, o.wall) : rectDist(r, o.box);
+}
 
 // analyze(LEVEL, opts) — toată analiza. opts (pentru reglaje pe bucăți):
 //   until: x   consideră câștigat când x ≥ valoarea dată
@@ -151,6 +188,29 @@ function analyze(LEVEL, opts = {}) {
     if (o.type === 'block') obstacles.push({ id: o.id, src: o.src || o.id, kind: 'bloc', box: [o.x, o.x + o.w, o.y, o.y + o.h] });
     if (o.type === 'spike') obstacles.push({ id: o.id, src: o.src || o.id, kind: 'țep', box: P.spikeHitbox(o) });
   }
+  // pereții: fiecare muchie e un obstacol separat în culoar (tăiată la fâșia hitbox-ului), cu poligonul întreg
+  // alături (pentru distanțele reale)
+  const walls = [];
+  for (const o of LEVEL.objects) {
+    if (o.type !== 'wall' || !o.points || o.points.length < 3) continue;
+    const w = P.prepWall(o);
+    walls.push(w);
+    for (let i = 0, j = w.n - 1; i < w.n; j = i++) {
+      const ax = w.xs[j], ay = w.ys[j], bx = w.xs[i], by = w.ys[i];
+      obstacles.push({ id: o.id, src: o.src || o.id, kind: 'perete', wall: w, seg: [ax, ay, bx, by],
+        box: [Math.min(ax, bx), Math.max(ax, bx), Math.min(ay, by), Math.max(ay, by)] });
+    }
+  }
+  // partea muchiei seg = [ax,ay,bx,by] din fâșia x ∈ [fx0, fx1], ca dreptunghi [x0,x1,y0,y1] (sau null)
+  function segInStrip(seg, fx0, fx1) {
+    const [ax, ay, bx, by] = seg;
+    const x0 = Math.max(fx0, Math.min(ax, bx)), x1 = Math.min(fx1, Math.max(ax, bx));
+    if (x0 > x1) return null;
+    if (ax === bx) return [x0, x1, Math.min(ay, by), Math.max(ay, by)];
+    const yAt = (x) => ay + (by - ay) * (x - ax) / (bx - ax);
+    const ya = yAt(x0), yb = yAt(x1);
+    return [x0, x1, Math.min(ya, yb), Math.max(ya, yb)];
+  }
   // culoarul în care se află nava (fundul ei poate sta între lo și hi); room = hi − lo
   // mode 'wave': același lucru pentru hitbox-ul valului (0.4×0.4, centrat în celulă); lo / hi sunt tot
   // valori ale lui y (colțul celulei), deci room = deschiderea dintre obstacole − 0.4
@@ -162,13 +222,35 @@ function analyze(LEVEL, opts = {}) {
     let loO = { id: 'podea', src: 'podea', kind: 'podea' }, hiO = { id: 'tavan', src: 'tavan', kind: 'tavan' };
     const by = y + y0;
     for (const o of obstacles) {
-      const b = o.box;
+      let b = o.box;
       if (b[1] <= fx0 || b[0] >= fx1) continue;
+      if (o.seg && !(b = segInStrip(o.seg, fx0, fx1))) continue;
       const mid = (b[2] + b[3]) / 2;
       if (b[3] <= by + 1e-6 || (b[2] < by + 1e-6 && mid < by + H / 2)) { if (b[3] - y0 > lo) { lo = b[3] - y0; loO = o; } }
       else if (b[2] - H - y0 < hi) { hi = b[2] - H - y0; hiO = o; }
     }
     return { lo, hi, room: hi - lo, loO, hiO };
+  }
+  // „perp”: distanța reală de la hitbox-ul din (x, y) la obstacolul de jos + la cel de sus (podeaua / tavanul:
+  // distanța verticală); la obstacole drepte = room, la pereți oblici = deschiderea perpendiculară
+  function perpOf(x, y, c, mode) {
+    const s = { x, y, mode };
+    const hb = P.hitbox(s);
+    const dLo = obstDist(hb, c.loO), dHi = obstDist(hb, c.hiO);
+    const y0 = mode === 'wave' ? WAVE_OFF : 0, H = mode === 'wave' ? C.WAVE_SIZE : C.SHIP_H;
+    return (dLo == null ? y + y0 - LEVEL.shipBounds.floor : dLo) + (dHi == null ? LEVEL.shipBounds.ceiling - (y + y0 + H) : dHi);
+  }
+  // cea mai mică distanță reală de la hitbox la un perete (Infinity dacă nu e niciunul la < WALL_NEAR)
+  function wallDistOf(s) {
+    if (!walls.length) return Infinity;
+    const hb = P.hitbox(s);
+    let d = Infinity;
+    for (const w of walls) {
+      const b = w.box;
+      if (b[0] > hb[1] + WALL_NEAR || b[1] < hb[0] - WALL_NEAR || b[2] > hb[3] + WALL_NEAR || b[3] < hb[2] - WALL_NEAR) continue;
+      d = Math.min(d, rectWallDist(hb, w));
+    }
+    return d;
   }
 
   const layerOf = (s) => (s.step - layers[0].nodes[0].step) / K;
@@ -177,13 +259,14 @@ function analyze(LEVEL, opts = {}) {
   function nodeCost(s) {
     if (s.mode === 'wave') {
       const c = corridor(s.x, s.y, 0.18, 'wave');
-      const d = Math.min(c.hi - s.y, s.y - c.lo);
+      // distanța verticală din culoar; lângă pereți oblici și cea reală (× √2: la 45° dă aceeași valoare)
+      const d = Math.min(c.hi - s.y, s.y - c.lo, wallDistOf(s) * Math.SQRT2);
       const p = Math.max(0, WAVE_COMFORT - d);
       return p * p * 4 + (d < 0 ? 20 : 0);
     }
     if (s.mode !== 'ship') return 0;
     const c = corridor(s.x, s.y, 0.18);   // lărgit cu drumul făcut până la următoarea decizie
-    const d = Math.min(c.hi - s.y, s.y - c.lo);
+    const d = Math.min(c.hi - s.y, s.y - c.lo, wallDistOf(s) * Math.SQRT2);
     const p = Math.max(0, 1.2 - d);
     return p * p + 0.002 * s.vy * s.vy + (d < 0 ? 20 : 0);   // d < 0: hitbox-ul exterior „taie” colțul unui bloc (permis, dar urât)
   }
@@ -402,14 +485,16 @@ function analyze(LEVEL, opts = {}) {
     const list = [];
     let prevStep = -2;
     for (const { s, c } of samples) {
-      const hazard = c.loO.kind === 'țep' || c.hiO.kind === 'țep';
+      const hazard = c.loO.kind === 'țep' || c.hiO.kind === 'țep' || c.loO.kind === 'perete' || c.hiO.kind === 'perete';
+      const walled = c.loO.kind === 'perete' || c.hiO.kind === 'perete';
       let p = list[list.length - 1];
       if (!p || p.above !== c.hiO.src || p.below !== c.loO.src || s.step !== prevStep + 1) {
-        p = { mode, above: c.hiO.src, below: c.loO.src, minRoom: Infinity, x: 0, hazard, minDistUp: Infinity, minDistDown: Infinity, x0: s.x, x1: s.x };
+        p = { mode, above: c.hiO.src, below: c.loO.src, minRoom: Infinity, x: 0, hazard, walled, minPerp: Infinity, minDistUp: Infinity, minDistDown: Infinity, x0: s.x, x1: s.x };
         list.push(p);
       }
       prevStep = s.step;
       if (c.room < p.minRoom) { p.minRoom = c.room; p.x = s.x; p.lo = c.lo; p.hi = c.hi; }
+      if (walled) p.minPerp = Math.min(p.minPerp, perpOf(s.x, s.y, c, mode));
       p.minDistUp = Math.min(p.minDistUp, c.hi - s.y);
       p.minDistDown = Math.min(p.minDistDown, s.y - c.lo);
       p.x1 = s.x;
@@ -431,6 +516,10 @@ function analyze(LEVEL, opts = {}) {
   const waveMinClearance = minOr(waveHazardPairs.map((p) => p.minRoom), null);
   const waveMinClearanceAll = minOr(wavePairs.map((p) => p.minRoom), null);
   const waveMinDist = minOr(waveSamples.map(({ s, c }) => Math.min(c.hi - s.y, s.y - c.lo)), null);
+  // pereți oblici: deschiderea reală (perpendiculară) pe perechile în care o margine e un perete
+  const waveWallPairs = wavePairs.filter((p) => p.walled);
+  const waveMinPerpClearance = minOr(waveWallPairs.map((p) => p.minPerp), null);
+  const waveMinWallClearance = minOr(waveWallPairs.map((p) => p.minRoom), null);
   // fereastra fiecărei schimbări de direcție a valului: schimbarea de la pasul t mutată cu d pași (celelalte
   // rămân pe loc) e validă dacă valul nu moare până la următoarea graniță de decizie și de acolo nivelul se
   // mai poate termina (schimbările următoare se pot adapta — la fel ca ferestrele apăsărilor din cub)
@@ -473,7 +562,9 @@ function analyze(LEVEL, opts = {}) {
     const ps = allPairs.filter((p) => srcs.includes(p.above) || srcs.includes(p.below));
     if (!ps.length) return { name, minRoom: null };
     const m = ps.reduce((a, b) => (b.minRoom < a.minRoom ? b : a));
-    return { name, mode: m.mode, minRoom: m.minRoom, x: m.x, above: m.above, below: m.below, minDist: Math.min(...ps.map((p) => Math.min(p.minDistUp, p.minDistDown))) };
+    const perp = ps.filter((p) => p.walled).map((p) => p.minPerp);
+    return { name, mode: m.mode, minRoom: m.minRoom, x: m.x, above: m.above, below: m.below, minDist: Math.min(...ps.map((p) => Math.min(p.minDistUp, p.minDistDown))),
+      minPerp: perp.length ? Math.min(...perp) : null };
   });
 
   // pantele necesare: dacă cea mai joasă poziție permisă la x2 e peste cea mai înaltă de la x1, nava trebuie
@@ -492,7 +583,8 @@ function analyze(LEVEL, opts = {}) {
   const vyUsedDown = -Math.min(...shipSamples.map(({ s }) => s.vy));
   return { completable: true, LEVEL, sim, SWEEP, t0, inp, states, windows, eventOf, holdsOf, shipSamples, pairList, hazardPairs,
     shipMinClearance, shipMinClearanceAll, shipMinDist, zoneReport, needUp, needDown, vyUsedUp, vyUsedDown,
-    waveSamples, wavePairs, waveHazardPairs, waveMinClearance, waveMinClearanceAll, waveMinDist, waveTurns, waveMinWindowMs, waveMinTurnGapMs };
+    waveSamples, wavePairs, waveHazardPairs, waveMinClearance, waveMinClearanceAll, waveMinDist, waveTurns, waveMinWindowMs, waveMinTurnGapMs,
+    waveWallPairs, waveMinPerpClearance, waveMinWallClearance };
 }
 
 function main() {
@@ -534,7 +626,8 @@ if (!A.completable) {
 }
 const { SWEEP, t0, inp, states, windows, eventOf, holdsOf, pairList, hazardPairs, shipMinClearance, shipMinClearanceAll,
   shipMinDist, zoneReport, needUp, needDown, vyUsedUp, vyUsedDown,
-  waveSamples, wavePairs, waveHazardPairs, waveMinClearance, waveMinClearanceAll, waveMinDist, waveTurns, waveMinWindowMs, waveMinTurnGapMs } = A;
+  waveSamples, wavePairs, waveHazardPairs, waveMinClearance, waveMinClearanceAll, waveMinDist, waveTurns, waveMinWindowMs, waveMinTurnGapMs,
+  waveWallPairs, waveMinPerpClearance, waveMinWallClearance } = A;
 // ───────────── SOLUTION ─────────────
 const r2 = (v) => Math.round(v * 100) / 100;
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -582,7 +675,8 @@ const SOLUTION = {
     shipMinClearance: r2(shipMinClearance),
     shipMinClearanceAll: r2(shipMinClearanceAll),
     shipMinDistanceFromTrace: r2(shipMinDist),
-    shipZones: zoneReport.map((z) => ({ name: z.name, mode: z.mode, minClearance: z.minRoom == null ? null : r2(z.minRoom), x: z.x == null ? null : r2(z.x), above: z.above, below: z.below, minDistanceFromTrace: z.minDist == null ? null : r2(z.minDist) })),
+    shipZones: zoneReport.map((z) => ({ name: z.name, mode: z.mode, minClearance: z.minRoom == null ? null : r2(z.minRoom), x: z.x == null ? null : r2(z.x), above: z.above, below: z.below, minDistanceFromTrace: z.minDist == null ? null : r2(z.minDist),
+      ...(z.minPerp != null ? { minPerpClearance: r2(z.minPerp) } : {}) })),
     shipGaps: hazardPairs.slice().sort((a, b) => a.minRoom - b.minRoom).slice(0, 10).map((p) => ({ x: r2(p.x), above: p.above, below: p.below, clearance: r2(p.minRoom) })),
     shipSlopes: {
       requiredClimb: r2(needUp.v), climbLimit: C.SHIP_VMAX_UP, climbAt: [r2(needUp.x0 || 0), r2(needUp.x1 || 0)],
@@ -598,7 +692,9 @@ const SOLUTION = {
       waveMinClearance: waveMinClearance == null ? null : r2(waveMinClearance),
       waveMinClearanceAll: r2(waveMinClearanceAll),
       waveMinDistanceFromTrace: r2(waveMinDist),
-      waveGaps: waveHazardPairs.slice().sort((a, b) => a.minRoom - b.minRoom).slice(0, 10).map((p) => ({ x: r2(p.x), above: p.above, below: p.below, clearance: r2(p.minRoom) })),
+      waveGaps: waveHazardPairs.slice().sort((a, b) => a.minRoom - b.minRoom).slice(0, 10).map((p) => ({ x: r2(p.x), above: p.above, below: p.below, clearance: r2(p.minRoom),
+        ...(p.walled ? { perpClearance: r2(p.minPerp) } : {}) })),
+      ...(waveWallPairs.length ? { waveMinWallClearance: r2(waveMinWallClearance), waveMinPerpClearance: r2(waveMinPerpClearance) } : {}),
     } : {}),
     notes: [
       'Soluția e găsită prin baleierea tuturor stărilor accesibile (decizii la 60 Hz) și re-simulată exact la 240 Hz.',
@@ -607,7 +703,10 @@ const SOLUTION = {
       'shipSlopes.requiredClimb/Dive = viteza verticală minimă impusă de geometrie (b/s), comparată cu limitele navei.',
       ...(waveSamples.length ? [
         'Val: waveMinWindowMs = cea mai mică fereastră a unei schimbări de direcție (cât de devreme … târziu poate fi făcută, celelalte rămânând pe loc, astfel încât nivelul să rămână terminabil); waveMinTurnGapMs = cel mai scurt timp dintre două schimbări consecutive din traseu.',
-        'Val: waveMinClearance = cel mai mic culoar vertical liber din dreptul traseului (deschiderea dintre hitbox-uri minus 0.4, latura hitbox-ului valului), acolo unde cel puțin o margine e un țep.',
+        'Val: waveMinClearance = cel mai mic culoar vertical liber din dreptul traseului (deschiderea dintre hitbox-uri minus 0.4, latura hitbox-ului valului), acolo unde cel puțin o margine e un țep sau un perete.',
+      ] : []),
+      ...(waveWallPairs.length ? [
+        'Val printre pereți oblici: waveMinWallClearance = culoarul vertical liber minim acolo unde o margine e un perete (la un culoar la 45° = deschiderea verticală − 0.8); waveMinPerpClearance = cel mai mic spațiu real (euclidian) rămas între hitbox-ul valului și obstacolele de sus + de jos (la 45° ≈ deschiderea perpendiculară − 0.57).',
       ] : []),
     ],
   },
@@ -633,7 +732,7 @@ console.log('\nSecțiunea navă — culoarul liber (fundul navei poate sta într
 for (const z of zoneReport) {
   if (z.minRoom == null) { console.log(`   ${pad(z.name, 52)} —`); continue; }
   const ok = z.minRoom >= (z.mode === 'wave' ? WAVE_ROOM_TARGET : SHIP_ROOM_TARGET) - 0.05 ? '  ' : '⚠ ';
-  console.log(`${ok} ${pad(z.name, 52)} ${z.mode === 'wave' ? '(val) ' : ''}culoar ${z.minRoom.toFixed(2)} la x=${z.x.toFixed(1)} (${z.above} / ${z.below}), traseul trece la ≥ ${z.minDist.toFixed(2)} de margini`);
+  console.log(`${ok} ${pad(z.name, 52)} ${z.mode === 'wave' ? '(val) ' : ''}culoar ${z.minRoom.toFixed(2)} la x=${z.x.toFixed(1)} (${z.above} / ${z.below}), traseul trece la ≥ ${z.minDist.toFixed(2)} de margini${z.minPerp != null ? `; printre pereți, spațiul real ≥ ${z.minPerp.toFixed(2)}` : ''}`);
 }
 console.log('\nToate perechile de obstacole (sus / jos) din dreptul traseului navei:');
 for (const p of pairList) {
@@ -649,8 +748,9 @@ if (waveSamples.length) {
   console.log('Perechile de obstacole (sus / jos) din dreptul traseului valului:');
   for (const p of wavePairs) {
     const ok = !p.hazard || p.minRoom >= WAVE_ROOM_TARGET - 0.05 ? '  ' : '⚠ ';
-    console.log(`${ok} x ${pad(p.x0.toFixed(1) + '–' + p.x1.toFixed(1), 12)} ${pad(p.above + ' / ' + p.below, 40)} culoar min ${p.minRoom.toFixed(2)}, traseul la ≥ ${Math.min(p.minDistUp, p.minDistDown).toFixed(2)}${p.hazard ? '' : ' (doar blocuri/podea/tavan)'}`);
+    console.log(`${ok} x ${pad(p.x0.toFixed(1) + '–' + p.x1.toFixed(1), 12)} ${pad(p.above + ' / ' + p.below, 40)} culoar min ${p.minRoom.toFixed(2)}${p.walled ? ` (real ${p.minPerp.toFixed(2)})` : ''}, traseul la ≥ ${Math.min(p.minDistUp, p.minDistDown).toFixed(2)}${p.hazard ? '' : ' (doar blocuri/podea/tavan)'}`);
   }
+  if (waveWallPairs.length) console.log(`Val printre pereți: culoar vertical min ${waveMinWallClearance.toFixed(2)} (țintă ≥ ${WAVE_ROOM_TARGET}), spațiu real (perpendicular) min ${waveMinPerpClearance.toFixed(2)} (țintă ≥ ${WAVE_PERP_TARGET})`);
   console.log(`Val: ${waveTurns.length} schimbări de direcție, fereastra minimă ${waveMinWindowMs} ms (țintă ≥ ${WAVE_WINDOW_TARGET} ms), cel mai scurt timp între două schimbări ${waveMinTurnGapMs} ms; culoar min (cu țepi) ${waveMinClearance == null ? '—' : waveMinClearance.toFixed(2)} blocuri (țintă ≥ ${WAVE_ROOM_TARGET}), cu tot cu blocurile ${waveMinClearanceAll.toFixed(2)}; traseul trece la min ${waveMinDist.toFixed(2)} de un obstacol`);
 }
 console.log(`\nshipMinClearance (cu țepi): ${shipMinClearance.toFixed(2)} blocuri (țintă ≥ ${SHIP_ROOM_TARGET}); cu tot cu culoarele dintre blocuri: ${shipMinClearanceAll.toFixed(2)}; traseul trece la min ${shipMinDist.toFixed(2)} de un obstacol`);

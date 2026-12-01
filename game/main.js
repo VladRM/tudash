@@ -434,9 +434,10 @@
   }
 
   // Doar pentru teste: rulează `seconds` de joc în cadre de 1/60 s, fără requestAnimationFrame
-  // (ex. când pagina e într-un tab ascuns și rAF e încetinit). Aceeași cale ca bucla normală.
+  // (ex. când pagina e într-un tab ascuns și rAF e încetinit). Aceeași cale ca bucla normală: update + draw pe
+  // fiecare cadru (camera și efectele se mișcă la fel ca în joc — altfel camera rămâne în urmă).
   game.debugAdvance = function (seconds) {
-    for (let t = 0; t < seconds - 1e-9; t += 1 / 60) update(Math.min(1 / 60, seconds - t));
+    for (let t = 0; t < seconds - 1e-9; t += 1 / 60) { const d = Math.min(1 / 60, seconds - t); update(d); draw(d); }
     draw(0);
     return { phase: game.phase, step: game.state.step, x: game.state.x, y: game.state.y, attempt: game.attempt };
   };
